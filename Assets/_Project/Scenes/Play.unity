@@ -2224,8 +2224,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 100, y: 100}
+  m_AnchoredPosition: {x: 0, y: 258.30756}
+  m_SizeDelta: {x: 923.7604, y: 519.61523}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!1 &196368299
 GameObject:
@@ -4079,6 +4079,7 @@ GameObject:
   - component: {fileID: 397657348}
   - component: {fileID: 397657350}
   - component: {fileID: 397657349}
+  - component: {fileID: 397657351}
   m_Layer: 0
   m_Name: rocks_0 (1)
   m_TagString: Untagged
@@ -4095,7 +4096,7 @@ Transform:
   m_GameObject: {fileID: 397657347}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: -5.67, y: -5.85, z: 0}
+  m_LocalPosition: {x: -5.67, y: -6.18376, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -4207,6 +4208,22 @@ SpriteRenderer:
   m_WasSpriteAssigned: 1
   m_SpriteSortPoint: 0
   m_BlendShapeWeights: []
+--- !u!114 &397657351
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 397657347}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4d168f9d8cec72445a203268b0ab10be, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PanicAtThePond::PanicAtThePond.Gameplay.PinToPondBackground
+  background: {fileID: 419149409}
+  seatOnBackground: {x: 0.27482346, y: 0.053703696}
+  pivotFromSeat: {x: 0, y: 0.285}
+  singleImageMapPosition: {x: -4.323, y: -4.775, z: 0}
 --- !u!1 &404702581
 GameObject:
   m_ObjectHideFlags: 0
@@ -4218,6 +4235,7 @@ GameObject:
   - component: {fileID: 404702582}
   - component: {fileID: 404702584}
   - component: {fileID: 404702583}
+  - component: {fileID: 404702585}
   m_Layer: 0
   m_Name: rocks_0 (2)
   m_TagString: Untagged
@@ -4234,7 +4252,7 @@ Transform:
   m_GameObject: {fileID: 404702581}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: 4.96, y: -6.14, z: 0}
+  m_LocalPosition: {x: 4.9600005, y: -6.19276, z: 0}
   m_LocalScale: {x: 1.6, y: 1.6, z: 1.6}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -4346,6 +4364,22 @@ SpriteRenderer:
   m_WasSpriteAssigned: 1
   m_SpriteSortPoint: 0
   m_BlendShapeWeights: []
+--- !u!114 &404702585
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 404702581}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4d168f9d8cec72445a203268b0ab10be, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PanicAtThePond::PanicAtThePond.Gameplay.PinToPondBackground
+  background: {fileID: 419149409}
+  seatOnBackground: {x: 0.8284693, y: 0.037037045}
+  pivotFromSeat: {x: 0, y: 0.456}
+  singleImageMapPosition: {x: 6.307, y: -4.724, z: 0}
 --- !u!1 &407450462
 GameObject:
   m_ObjectHideFlags: 0
@@ -6583,7 +6617,8 @@ RectTransform:
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1.3160186, y: 1.3160186, z: 1.3160186}
   m_ConstrainProportionsScale: 1
-  m_Children: []
+  m_Children:
+  - {fileID: 1819815825}
   m_Father: {fileID: 698444568}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.51764524, y: 0.7882325}
@@ -6648,7 +6683,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_Color: {r: 1, g: 1, b: 1, a: 0}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -10484,6 +10519,81 @@ RectTransform:
   m_AnchoredPosition: {x: 516.92755, y: -303.78}
   m_SizeDelta: {x: 36, y: 164}
   m_Pivot: {x: 0.5, y: 0.5}
+--- !u!1 &912985036
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 912985037}
+  - component: {fileID: 912985039}
+  - component: {fileID: 912985038}
+  m_Layer: 5
+  m_Name: New Art
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &912985037
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 912985036}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 8728176557892250462}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0.5, y: 0.5}
+  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchoredPosition: {x: 2.0202022, y: -4.4444447}
+  m_SizeDelta: {x: 222.22223, y: 155.55556}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &912985038
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 912985036}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
+  m_Material: {fileID: 0}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_RaycastTarget: 0
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Sprite: {fileID: -2710319962919081537, guid: 7966d2301f05b4a4b9abe7bc17b0db73, type: 3}
+  m_Type: 0
+  m_PreserveAspect: 1
+  m_FillCenter: 1
+  m_FillMethod: 4
+  m_FillAmount: 1
+  m_FillClockwise: 1
+  m_FillOrigin: 0
+  m_UseSpriteMesh: 0
+  m_PixelsPerUnitMultiplier: 1
+--- !u!222 &912985039
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 912985036}
+  m_CullTransparentMesh: 1
 --- !u!1 &922211061
 GameObject:
   m_ObjectHideFlags: 0
@@ -15462,6 +15572,179 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1494068687}
   m_CullTransparentMesh: 1
+--- !u!1 &1496247601
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1496247602}
+  - component: {fileID: 1496247605}
+  - component: {fileID: 1496247604}
+  - component: {fileID: 1496247603}
+  m_Layer: 5
+  m_Name: New Art
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &1496247602
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1496247601}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 5898819277082937237}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0.5, y: 0.5}
+  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchoredPosition: {x: 0, y: 8.05163}
+  m_SizeDelta: {x: 152.60867, y: 152.60867}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &1496247603
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1496247601}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 813231bee3d356f43bd6d23f29c52ce2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PanicAtThePond::PanicAtThePond.Shop.FishermanRigPreview
+  frameSuffix: Idle_L_0
+  frame:
+    body: {fileID: 4411666229837582663, guid: 2ea09a0452519af4d9869d8ea0f55dde, type: 3}
+    boat: {fileID: -461529317394859623, guid: 2b0f6ba168b8b9942a435acff9a879c2, type: 3}
+    oars: {fileID: -5024850020861017590, guid: dc9cab3dba9f94e41bfbf127bb0c2c8b, type: 3}
+    arms: {fileID: 6171091557608136123, guid: fde42be39f0f1674f87b028ac6fae281, type: 3}
+    head: {fileID: -673145968927173581, guid: 7ecb3a799f606fa43bbd41b4f083986c, type: 3}
+    hairRed: {fileID: 4535313124148985528, guid: 07c942d8ecd053142891279eb6015061, type: 3}
+    hairBlack: {fileID: 4234590797361368546, guid: 45e3e788c60f3fb4da29857f53534acf, type: 3}
+    rods: {fileID: -1584770557143558613, guid: ef2228e9ed755c643a64b5392e164c0a, type: 3}
+--- !u!114 &1496247604
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1496247601}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
+  m_Material: {fileID: 0}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_RaycastTarget: 0
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Sprite: {fileID: 4411666229837582663, guid: 2ea09a0452519af4d9869d8ea0f55dde, type: 3}
+  m_Type: 0
+  m_PreserveAspect: 1
+  m_FillCenter: 1
+  m_FillMethod: 4
+  m_FillAmount: 1
+  m_FillClockwise: 1
+  m_FillOrigin: 0
+  m_UseSpriteMesh: 0
+  m_PixelsPerUnitMultiplier: 1
+--- !u!222 &1496247605
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1496247601}
+  m_CullTransparentMesh: 1
+--- !u!1 &1497270752
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1497270755}
+  - component: {fileID: 1497270754}
+  - component: {fileID: 1497270753}
+  m_Layer: 5
+  m_Name: New Art
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1497270753
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1497270752}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
+  m_Material: {fileID: 0}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_RaycastTarget: 0
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Sprite: {fileID: -2710319962919081537, guid: 7966d2301f05b4a4b9abe7bc17b0db73, type: 3}
+  m_Type: 0
+  m_PreserveAspect: 1
+  m_FillCenter: 1
+  m_FillMethod: 4
+  m_FillAmount: 1
+  m_FillClockwise: 1
+  m_FillOrigin: 0
+  m_UseSpriteMesh: 0
+  m_PixelsPerUnitMultiplier: 1
+--- !u!222 &1497270754
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1497270752}
+  m_CullTransparentMesh: 1
+--- !u!224 &1497270755
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1497270752}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 8042986048394963547}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0.5, y: 0.5}
+  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchoredPosition: {x: 2.0202022, y: -4.4444447}
+  m_SizeDelta: {x: 222.22223, y: 155.55556}
+  m_Pivot: {x: 0.5, y: 0.5}
 --- !u!1001 &1499842106
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -15988,6 +16271,7 @@ GameObject:
   - component: {fileID: 1561241194}
   - component: {fileID: 1561241196}
   - component: {fileID: 1561241195}
+  - component: {fileID: 1561241197}
   m_Layer: 0
   m_Name: rocks_0
   m_TagString: Untagged
@@ -16004,7 +16288,7 @@ Transform:
   m_GameObject: {fileID: 1561241193}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: -9.46, y: -5.61, z: 0}
+  m_LocalPosition: {x: -9.46, y: -5.57876, z: 0}
   m_LocalScale: {x: 2, y: 2, z: 2}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -16116,6 +16400,22 @@ SpriteRenderer:
   m_WasSpriteAssigned: 1
   m_SpriteSortPoint: 0
   m_BlendShapeWeights: []
+--- !u!114 &1561241197
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1561241193}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4d168f9d8cec72445a203268b0ab10be, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PanicAtThePond::PanicAtThePond.Gameplay.PinToPondBackground
+  background: {fileID: 419149409}
+  seatOnBackground: {x: 0.077427626, y: 0.08333334}
+  pivotFromSeat: {x: 0, y: 0.57}
+  singleImageMapPosition: {x: -8.113, y: -3.961, z: 0}
 --- !u!1 &1607610744
 GameObject:
   m_ObjectHideFlags: 0
@@ -17969,6 +18269,104 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1795783710}
   m_CullTransparentMesh: 1
+--- !u!1 &1819815824
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1819815825}
+  - component: {fileID: 1819815828}
+  - component: {fileID: 1819815827}
+  - component: {fileID: 1819815826}
+  m_Layer: 5
+  m_Name: New Art
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &1819815825
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1819815824}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 582527031}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0.5, y: 0.5}
+  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchoredPosition: {x: 0, y: -2.9483697}
+  m_SizeDelta: {x: 117.3913, y: 117.3913}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &1819815826
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1819815824}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 813231bee3d356f43bd6d23f29c52ce2, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PanicAtThePond::PanicAtThePond.Shop.FishermanRigPreview
+  frameSuffix: Idle_L_0
+  frame:
+    body: {fileID: 4411666229837582663, guid: 2ea09a0452519af4d9869d8ea0f55dde, type: 3}
+    boat: {fileID: -461529317394859623, guid: 2b0f6ba168b8b9942a435acff9a879c2, type: 3}
+    oars: {fileID: -5024850020861017590, guid: dc9cab3dba9f94e41bfbf127bb0c2c8b, type: 3}
+    arms: {fileID: 6171091557608136123, guid: fde42be39f0f1674f87b028ac6fae281, type: 3}
+    head: {fileID: -673145968927173581, guid: 7ecb3a799f606fa43bbd41b4f083986c, type: 3}
+    hairRed: {fileID: 4535313124148985528, guid: 07c942d8ecd053142891279eb6015061, type: 3}
+    hairBlack: {fileID: 4234590797361368546, guid: 45e3e788c60f3fb4da29857f53534acf, type: 3}
+    rods: {fileID: -1584770557143558613, guid: ef2228e9ed755c643a64b5392e164c0a, type: 3}
+--- !u!114 &1819815827
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1819815824}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
+  m_Material: {fileID: 0}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_RaycastTarget: 0
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Sprite: {fileID: 4411666229837582663, guid: 2ea09a0452519af4d9869d8ea0f55dde, type: 3}
+  m_Type: 0
+  m_PreserveAspect: 1
+  m_FillCenter: 1
+  m_FillMethod: 4
+  m_FillAmount: 1
+  m_FillClockwise: 1
+  m_FillOrigin: 0
+  m_UseSpriteMesh: 0
+  m_PixelsPerUnitMultiplier: 1
+--- !u!222 &1819815828
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1819815824}
+  m_CullTransparentMesh: 1
 --- !u!1 &1834361642
 GameObject:
   m_ObjectHideFlags: 0
@@ -19544,10 +19942,10 @@ RectTransform:
   m_Children: []
   m_Father: {fileID: 9143204708886485521}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 0.5, y: 0.5}
-  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 1, y: 1}
   m_AnchoredPosition: {x: 0, y: 0}
-  m_SizeDelta: {x: 100, y: 100}
+  m_SizeDelta: {x: 0, y: 120}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &2072005011
 MonoBehaviour:
@@ -20454,7 +20852,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_Color: {r: 1, g: 1, b: 1, a: 0}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -22573,7 +22971,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: " Fisherman\r\n Contorls"
+  m_Text: " Fisherman\r\n Controls"
 --- !u!224 &3283535546875126022
 RectTransform:
   m_ObjectHideFlags: 0
@@ -22633,7 +23031,7 @@ MonoBehaviour:
     m_SelectedTrigger: Selected
     m_DisabledTrigger: Disabled
   m_Interactable: 1
-  m_TargetGraphic: {fileID: 94245175167988294}
+  m_TargetGraphic: {fileID: 912985038}
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []
@@ -24481,6 +24879,7 @@ RectTransform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
+  - {fileID: 1496247602}
   - {fileID: 487246306075228355}
   m_Father: {fileID: 9143204708886485521}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -26384,6 +26783,7 @@ RectTransform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
+  - {fileID: 1497270755}
   - {fileID: 6589468396716117679}
   m_Father: {fileID: 9143204708886485521}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -26754,7 +27154,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_Color: {r: 1, g: 1, b: 1, a: 0}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -26861,7 +27261,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_Color: {r: 1, g: 1, b: 1, a: 0}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -26991,7 +27391,8 @@ RectTransform:
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
-  m_Children: []
+  m_Children:
+  - {fileID: 912985037}
   m_Father: {fileID: 3582231253319706045}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.7851829}
@@ -27323,7 +27724,7 @@ MonoBehaviour:
     m_SelectedTrigger: Selected
     m_DisabledTrigger: Disabled
   m_Interactable: 1
-  m_TargetGraphic: {fileID: 8578473205249341406}
+  m_TargetGraphic: {fileID: 1497270753}
   m_OnClick:
     m_PersistentCalls:
       m_Calls: []

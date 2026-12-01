@@ -1361,6 +1361,8 @@ public class ShopManager : MonoBehaviour
             return;
         }
 
+        // Hat and Fish Species are fish-only options, so choosing one means the fish is selected.
+        isFishSelected = true;
         fishHatPreviewActiveThisSession = true;
         selectedFishDisplayMode = FishDisplayModeHat;
         CloseHatDropdown();
@@ -1378,6 +1380,7 @@ public class ShopManager : MonoBehaviour
         }
 
         EnsureShopPreviewRootActive();
+        isFishSelected = true;
         selectedFishDisplayMode = FishDisplayModeSpecies;
         CloseHatDropdown();
         SetHatDropdownLabel(FishDisplayModeSpecies);
@@ -3390,6 +3393,35 @@ public class ShopManager : MonoBehaviour
         return false;
     }
 
+    /// <summary>Sets isFishSelected / isFishermanSelected from whichever display is showing.</summary>
+    private void RestoreSelectionFlagsFromDisplay()
+    {
+        ResolveFishDisplayObjects();
+        bool fishShowing = FishDisplayObject != null && FishDisplayObject.activeInHierarchy;
+        if (!fishShowing && FishDisplayObjects != null)
+        {
+            foreach (GameObject display in FishDisplayObjects)
+            {
+                if (display != null && display.activeInHierarchy)
+                {
+                    fishShowing = true;
+                    break;
+                }
+            }
+        }
+
+        if (fishShowing)
+        {
+            isFishSelected = true;
+            isFishermanSelected = false;
+        }
+        else if (FishermanDisplayObject != null && FishermanDisplayObject.activeInHierarchy)
+        {
+            isFishermanSelected = true;
+            isFishSelected = false;
+        }
+    }
+
     private bool IsFishDisplayVisible()
     {
         if (!isFishSelected)
@@ -3888,6 +3920,15 @@ public class ShopManager : MonoBehaviour
 
         LocalPlayManager playManager = localPlay != null ? localPlay : shopLocalPlayManager;
 
+        // Closing the Dressing Room clears both flags while the shop page keeps showing the same
+        // fish or fisherman. With neither set, every branch below refused to act (the fish
+        // fallbacks themselves require isFishSelected), so after a wardrobe visit the arrows could
+        // no longer change the fish's hat or species. Recover the flag from what is on screen.
+        if (!isFishSelected && !isFishermanSelected)
+        {
+            RestoreSelectionFlagsFromDisplay();
+        }
+
         // Route by the active selection flag first so fisherman cycling never falls through
         // to the LocalPlayManager fish-hat fallback (Req 4).
         if (isFishermanSelected)
@@ -4053,7 +4094,13 @@ public class ShopManager : MonoBehaviour
             }
             else
             {
-                if (GetButtonSprite(btn) == selectedSprite)
+                // By name, not by reference: a fish wardrobe cell shows the artist's shop icon
+                // (ShopIcons/FishHats/cap) while the selection holds the worn sprite (ShopUI/cap).
+                // Both carry the hat id as their name; comparing references never matched, so the
+                // arrows restarted from the first cell on every press.
+                Sprite cellSprite = GetButtonSprite(btn);
+                if (cellSprite == selectedSprite
+                    || (cellSprite != null && cellSprite.name == selectedSprite.name))
                 {
                     return i;
                 }
@@ -4070,11 +4117,35 @@ public class ShopManager : MonoBehaviour
             return;
         }
 
-        int currentIndex = GetSelectedButtonIndex(activeButtons, false);
-        int nextIndex = (currentIndex + direction + activeButtons.Count) % activeButtons.Count;
+        // Step past hats the fish cannot wear yet (still locked in the Sal-T shop). Taking just the
+        // next cell parked the arrows on the first locked hat for good: the selection refused it, so
+        // every press recomputed the same "next" cell and the player could never reach a hat again.
+        int count = activeButtons.Count;
+        int index = GetSelectedButtonIndex(activeButtons, false);
+        for (int step = 0; step < count; step++)
+        {
+            index = (index + direction + count) % count;
+            Button btn = activeButtons[index];
+            if (IsFishHatCellSelectable(btn))
+            {
+                SelectCosmeticItem(fishCosmeticItemButtons, btn, false);
+                return;
+            }
+        }
+    }
 
-        Button btn = activeButtons[nextIndex];
-        SelectCosmeticItem(fishCosmeticItemButtons, btn, false);
+    /// <summary>True when choosing this fish wardrobe cell would actually change the fish's hat.</summary>
+    private bool IsFishHatCellSelectable(Button btn)
+    {
+        if (IsClearFishCosmeticButton(btn))
+        {
+            return true;
+        }
+
+        Sprite sprite = GetButtonSprite(btn);
+        return sprite != null
+            && !IsHatLockedInShop(sprite.name)
+            && CosmeticRuntimeApplier.IsWearableByFish(sprite.name);
     }
 
     public void CycleFishSpecies(int direction, LocalPlayManager localPlay)

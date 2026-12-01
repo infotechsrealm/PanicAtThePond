@@ -1938,3 +1938,76 @@ scene or any networking file — only five `.cs` files, the anchor values, the `
 `SO_HeadCrownTable`. Internet rooms go through Photon (`CoustomeRoomManager`); LAN uses Mirror and
 was working in the logs. To isolate it, test the room list at `96a5fc99` — the commit before this
 work — rather than assuming either way.
+
+## 28. Client delivery Nov 24-27 (2026-12-01)
+
+Requests from plumick plus four art files (game icon, two hair shop icons, main-menu settings icon).
+
+### 28.1 Sal-T shop
+- Sal-T, his page flip and his smoke are scaled 1.69x as one group, which brings him back to the old
+  baked-frame size (head up by the sal-T sign, cooler in front of the lower shelf). They're nudged right
+  so the sign doesn't cover his eye.
+- `SaltShopUI.SlotAnchors` puts each hat's bottom on the measured shelf top surface (middle shelf
+  y=583-617 px, lower shelf 952-987 px at 1080p). `ItemPriceOffset.y` 120 -> 95 keeps the price just
+  above the hat. Captured at 4:3 to 21:9 with no gaps.
+
+### 28.2 Fish hats
+- The artist's 140 px hats are in `Resources/FishHatsInGame/<id>`, which `ApplyFishHatByName` checks
+  first. Each one's PPU and custom pivot are set so its brim lands where the old 18 px sprite's brim was,
+  so the per-hat placement table is unchanged. The old `ShopUI/<id>` sprites stay, untouched.
+- Only the old beret was drawn facing right, so the beret mirror exception now applies only to that
+  sprite (rect width < 32).
+- **The trout was broken for every hat, old or new (pre-existing).** Its `HeadAnchor` curves were keyed
+  for the 48x30 art and sat mid-body. All six trout clips are re-keyed from the v2 art: a point 16 px
+  behind the snout, on the top edge. `GetTroutFishHatTransform` now derives from the bass placement
+  (`BassHeadRest`/`TroutHeadRest`, scale 0.51).
+- `ApplyFishSpeciesByName` sets the sprite AFTER swapping the controller. The controller swap was
+  writing the bass sprite back, so a hat applied in the same frame got the bass placement.
+  `IsTroutFish` now trusts the animator controller first.
+- When an Animator drives the anchor, a fish hat is authored against the rest anchor rather than
+  whatever frame was showing, so its seat no longer varies by up to 6 px.
+
+### 28.3 Wardrobe
+- New `Fisherman Cosmetic/Head Preview`: a cell-styled box holding a masked `FishermanRigPreview`
+  (body, arms, head, hair, hat; boat, oars and rods left out), cropped to frame px x 83-233, y 38-188.
+  It follows the live hat/hair selection.
+- Hair icons are in `Resources/ShopIcons/FishermanHair/{Red_Hair,Black_Hair}` (same ids, so saves are
+  unaffected). `GetShopIcon` checks that folder too.
+- **Bug "after switching species the dropdown can't reselect hats", three causes:**
+  1. Fish wardrobe cells show the icon asset while the selection holds the worn sprite, and
+     `GetSelectedButtonIndex` compared references. It now compares names.
+  2. `CycleFishHat` took the next cell even when it was locked, which parked the arrows on the first
+     locked hat. It now skips cells that can't be worn.
+  3. Closing the Dressing Room cleared `isFishSelected`/`isFishermanSelected` while the shop page still
+     showed the fish, so the arrows did nothing. `RestoreSelectionFlagsFromDisplay` recovers them, and
+     the Hat/Fish Species options set `isFishSelected`.
+  Also: fish may now wear the shared default Fishing Hat (`IsWearableByFish`). It has a fish placement
+  and an in-game sprite, but the old guard refused it, which also trapped the arrows. Saves holding a
+  preview tile ("Fish Cap Hat") are converted to the hat id on load; that tile used to show a picture
+  of a fish on the fish.
+
+### 28.4 Gameplay
+- Rocks: new `Gameplay/PinToPondBackground` on the three `Environment/Rocks`. On the pond map (BG_2)
+  each rock's visible bottom is pinned to a point on `Canvas_PlayBackground/PondBackgroundLayers`, so it
+  follows the cover-fit sand at any screen shape. When GameManager turns the pond off (LargeMap), the rock
+  moves to `singleImageMapPosition`. The middle and right rocks' LargeMap positions were lowered onto
+  that map's sand; they floated there too.
+- Goldfish prefab root scale 1 -> 0.65 (GoldenFishAI reads its scale at Start).
+
+### 28.5 Icons
+- `UI/UI/Dash UI/GameIcon.png` is the default icon and every Standalone icon size (taskbar/exe).
+- Main menu `BG/Settings ` uses `Settings_Config.png`.
+- Controls pages (Dash and Play): the old 64 px fisherman / 55 px bass are swapped for a v2
+  `FishermanRigPreview` / `Bass_Idle_0` "New Art" child. Each parent Image is kept but transparent, so
+  its rect, label and clicks are unchanged. "Fisherman Contorls" typo fixed in both scenes.
+
+### 28.6 Verification
+TESTED: Sal-T shop in play mode plus 5 aspect captures; fish hat probe (bass and trout, both facings,
+dead pose); shop fish preview (bass and trout); species dropdown flow driven through the real buttons,
+including after a Dressing Room visit; Dressing Room head preview (hat, hair); rocks at 16:9, pond
+grown 1.3x, and LargeMap; controls pages; two-player match (Photon, separate saves): host beret /
+client cap, each side sees its own and the other's hat, both PASS.
+REGRESSION CHECKED: EditMode suite 54/73 both before and after these changes (the same 19 failures are
+stale v1-art audits: HeadCrownTable, legacy hat controllers, Gold Cap not in the audit list).
+NOT TESTED: fisherman hats in a live match (the automated round had no fisherman); the release build;
+the Play-scene controls rig rendered at runtime (the identical Dash copy was checked).

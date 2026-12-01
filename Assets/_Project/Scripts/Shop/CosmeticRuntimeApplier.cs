@@ -185,7 +185,7 @@ public class CosmeticRuntimeApplier : MonoBehaviour
             }
         }
 
-        if (sprite != null && IsFishermanCategorySprite(sprite.name))
+        if (sprite != null && !IsWearableByFish(sprite.name))
         {
             Debug.LogWarning("[CosmeticRuntimeApplier] Refused to store fisherman hat '" + sprite.name
                 + "' as the FISH hat. Keeping the previous fish hat.");
@@ -194,6 +194,25 @@ public class CosmeticRuntimeApplier : MonoBehaviour
 
         selectedFishHat = sprite;
         SaveSelectedSpriteName(SelectedFishHatPrefKey, sprite);
+    }
+
+    /// <summary>
+    /// The default Fishing Hat is shared: it is the first cell of the fish wardrobe, has its own
+    /// fish placement (<c>fishermanhatdefaultfishinghat</c>) and in-game sprite in
+    /// Resources/FishHatsInGame. Every other fisherman-category hat stays off the fish.
+    /// </summary>
+    private const string SharedDefaultHatId = "fishermanhatdefaultfishinghat";
+
+    /// <summary>True when a fish may wear this hat.</summary>
+    public static bool IsWearableByFish(string spriteName)
+    {
+        if (string.IsNullOrEmpty(spriteName))
+        {
+            return true;
+        }
+
+        return NormalizeSpriteName(spriteName) == SharedDefaultHatId
+            || !IsFishermanCategorySprite(spriteName);
     }
 
     /// <summary>
@@ -805,6 +824,9 @@ public class CosmeticRuntimeApplier : MonoBehaviour
     /// <summary>Where the artist's fish hat shop icons live, each named after its hat id.</summary>
     private const string FishHatShopIconResourceFolder = "ShopIcons/FishHats/";
 
+    /// <summary>The artist's hair shop icons, named after the hair id (Red_Hair, Black_Hair).</summary>
+    private const string FishermanHairShopIconResourceFolder = "ShopIcons/FishermanHair/";
+
     /// <summary>
     /// The picture the shop shows for a hat: its shop icon when one exists, otherwise the sprite
     /// itself. Only for display; the selection keeps the hat's own sprite, whose name is its id.
@@ -817,6 +839,10 @@ public class CosmeticRuntimeApplier : MonoBehaviour
         }
 
         Sprite icon = Resources.Load<Sprite>(FishHatShopIconResourceFolder + hat.name);
+        if (icon == null)
+        {
+            icon = Resources.Load<Sprite>(FishermanHairShopIconResourceFolder + hat.name);
+        }
         return icon != null ? icon : hat;
     }
 
@@ -962,8 +988,23 @@ public class CosmeticRuntimeApplier : MonoBehaviour
         // anchor that becomes a one-time sit offset: subtracting the anchor's current position keeps
         // the hat exactly where it was authored on this frame, and the anchor supplies every frame
         // after it.
+        // A fish hat is authored against the fish's REST head (its idle frame 0), not whatever frame
+        // the anchor happens to be on when the hat is applied -- otherwise the same hat sat up to
+        // 6 px differently on each fish depending on the moment it was put on.
+        // Only when an Animator is actually driving the anchor: the shop's preview rig strips the
+        // Animator, so there the anchor holds still and its own position is already exact.
+        Vector3 anchorAtAuthoring = anchor != null ? anchor.localPosition : Vector3.zero;
+        Animator ownerAnimator = owner.GetComponent<Animator>();
+        bool anchorIsAnimated = ownerAnimator != null && ownerAnimator.enabled
+            && ownerAnimator.runtimeAnimatorController != null;
+        if (anchor != null && anchorIsAnimated && childName == FishHatChildName)
+        {
+            Vector2 rest = IsTroutFish(owner) ? TroutHeadRest : BassHeadRest;
+            anchorAtAuthoring = new Vector3(rest.x, rest.y, anchor.localPosition.z);
+        }
+
         cosmetic.localPosition = anchor != null
-            ? localPosition - anchor.localPosition
+            ? localPosition - anchorAtAuthoring
             : localPosition;
         cosmetic.localEulerAngles = localEulerAngles;
         cosmetic.localScale = localScale;
@@ -1040,8 +1081,11 @@ public class CosmeticRuntimeApplier : MonoBehaviour
     /// </remarks>
     private void ApplyMirroring()
     {
+        // Only the OLD 18x13 beret was drawn facing right. The artist's 140px beret in
+        // Resources/FishHatsInGame faces left like every other hat, so it must mirror normally.
         bool isBeret = cosmeticRenderer.sprite != null
-            && cosmeticRenderer.sprite.name.ToLowerInvariant() == "beret";
+            && cosmeticRenderer.sprite.name.ToLowerInvariant() == "beret"
+            && cosmeticRenderer.sprite.rect.width < 32f;
 
         if (rootRenderer.sprite != null
             && TryGetFishermanFacingLeft(rootRenderer.sprite.name, out bool isLeft))
@@ -1292,47 +1336,35 @@ public class CosmeticRuntimeApplier : MonoBehaviour
         }
     }
 
+    /// <summary>Head crown of the bass on its rest frame (Bass_Idle_0), in fish-local units.</summary>
+    private static readonly Vector2 BassHeadRest = new Vector2(-0.20f, 0.27f);
+
+    /// <summary>Head crown of the v2 trout on its rest frame (Trout_Idle_0), in fish-local units:
+    /// 16 px behind the snout, on the top edge. The trout HeadAnchor curves are keyed by the same rule.</summary>
+    private static readonly Vector2 TroutHeadRest = new Vector2(-0.40f, 0.04f);
+
+    /// <summary>How big a trout's hat is relative to the same hat on a bass, in fish-local units.
+    /// The trout root is scaled 1.47x and its head is far slimmer than the bass's, so the bass
+    /// placement is shrunk to keep the hat about three quarters of the bass hat's on-screen size.</summary>
+    private const float TroutHatScale = 0.51f;
+
+    /// <summary>
+    /// A trout wears each hat exactly as the bass does, seated on its own head and scaled to it.
+    /// </summary>
+    /// <remarks>
+    /// The old hand-tuned trout table was authored for the 48x30 trout art. The v2 trout (200x140,
+    /// root scale 1.47) left every trout hat floating above the middle of its back. Deriving the
+    /// trout placement from the bass one means a hat tuned on the bass is right on both fish.
+    /// </remarks>
     private static CosmeticTransform GetTroutFishHatTransform(Sprite sprite)
     {
-        string name = NormalizeSpriteName(sprite);
-        switch (name)
-        {
-            case "fishermanhatdefaultfishinghat":
-                return new CosmeticTransform(
-                    new Vector3(-0.28575f, 0.2205f, -0.01f),
-                    new Vector3(0f, 0f, 15.92f),
-                    new Vector3(2.001532f, 2.33226f, 3.604966f));
-            case "hat":
-                return new CosmeticTransform(
-                    new Vector3(-0.1575f, 0.27f, -0.01f),
-                    new Vector3(0f, 0f, -12.618f),
-                    new Vector3(2.321626f, 2.321626f, 2.321626f));
-            case "hat2":
-                return new CosmeticTransform(
-                    new Vector3(-0.195727f, 0.33525f, -0.01f),
-                    new Vector3(0f, 0f, 0f),
-                    new Vector3(2.549416f, 2.236777f, 2.549416f));
-            case "beret":
-                return new CosmeticTransform(
-                    new Vector3(-0.2835f, 0.252f, -0.01f),
-                    new Vector3(0f, 0f, 21.98f),
-                    new Vector3(2.8125f, 2.565f, 2.8125f));
-            case "cap":
-                return new CosmeticTransform(
-                    new Vector3(-0.279f, 0.21375f, -0.01f),
-                    new Vector3(0f, 0f, -7.89f),
-                    new Vector3(2.729484f, 2.729484f, 2.729484f));
-            case "paperboat":
-                return new CosmeticTransform(
-                    new Vector3(-0.30375f, 0.28125f, -0.01f),
-                    new Vector3(0f, 0f, 0f),
-                    new Vector3(2.511347f, 2.511347f, 2.511347f));
-            default:
-                return new CosmeticTransform(
-                    new Vector3(0f, 0.3375f, -0.01f),
-                    Vector3.zero,
-                    new Vector3(3.0375f, 3.0375f, 3.0375f));
-        }
+        CosmeticTransform bass = GetDefaultFishHatTransform(sprite);
+        Vector2 seat = new Vector2(bass.Position.x, bass.Position.y) - BassHeadRest;
+        Vector2 trout = TroutHeadRest + seat * TroutHatScale;
+        return new CosmeticTransform(
+            new Vector3(trout.x, trout.y, bass.Position.z),
+            bass.Rotation,
+            bass.Scale * TroutHatScale);
     }
 
     /// <summary>
@@ -1554,6 +1586,17 @@ public class CosmeticRuntimeApplier : MonoBehaviour
 
     public static bool IsTroutFish(GameObject fish)
     {
+        // The controller is the authoritative signal: a species swap replaces it synchronously,
+        // whereas the GameObject name never changes (a "Fish 2" spawned then switched to bass is
+        // still named "Fish 2") and the sprite only follows on the animator's next tick.
+        Animator animator = fish.GetComponent<Animator>();
+        if (animator != null && animator.runtimeAnimatorController != null)
+        {
+            string controllerName = animator.runtimeAnimatorController.name.ToLowerInvariant();
+            if (controllerName.Contains("fish2")) return true;
+            if (controllerName.Contains("fish1")) return false;
+        }
+
         string objectName = fish.name.ToLowerInvariant();
         if (objectName.Contains("fish 2") || objectName.Contains("trout"))
         {
@@ -1622,10 +1665,22 @@ public class CosmeticRuntimeApplier : MonoBehaviour
         {
             selectedFishHat = LoadSelectedSprite(SelectedFishHatPrefKey);
 
+            // Self-heal saves that stored a shop PREVIEW tile ("Fish Cap Hat") instead of the hat
+            // ("cap"). The fish then wore a picture of a fish, and the wardrobe arrows could never
+            // find the selection among the hat cells. Resolve it to the hat it shows and re-save.
+            if (selectedFishHat != null && IsPreviewSprite(selectedFishHat.name))
+            {
+                Sprite clean = ResolveFishHatFromCompositePreview(selectedFishHat);
+                Debug.LogWarning("[CosmeticRuntimeApplier] Stored fish hat '" + selectedFishHat.name
+                    + "' is a shop preview picture; using '" + (clean != null ? clean.name : "no hat") + "'.");
+                selectedFishHat = clean;
+                SaveSelectedSpriteName(SelectedFishHatPrefKey, clean);
+            }
+
             // Self-heal saves written before the setter was guarded: a fisherman hat parked in the
             // fish slot can never resolve to a valid fish cosmetic, so the fish would silently
             // render bare. Drop it rather than carrying a value that can only fail.
-            if (selectedFishHat != null && IsFishermanCategorySprite(selectedFishHat.name))
+            if (selectedFishHat != null && !IsWearableByFish(selectedFishHat.name))
             {
                 Debug.LogWarning("[CosmeticRuntimeApplier] Stored fish hat '" + selectedFishHat.name
                     + "' is a fisherman cosmetic â€” clearing it. Pick a fish hat again in the shop.");
@@ -2154,19 +2209,23 @@ public class CosmeticRuntimeApplier : MonoBehaviour
             return;
         }
 
+        // Controller first: assigning a controller rebinds the Animator, which writes the OLD
+        // species' default sprite back onto the renderer. Setting the sprite before it meant a
+        // trout kept showing (and reporting) a bass sprite until the next animator tick, so a hat
+        // applied in the same frame got the bass placement.
+        Animator targetAnimator = fish.GetComponent<Animator>();
+        Animator prefabAnimator = speciesPrefab.GetComponent<Animator>();
+        if (targetAnimator != null && prefabAnimator != null)
+        {
+            targetAnimator.runtimeAnimatorController = prefabAnimator.runtimeAnimatorController;
+        }
+
         SpriteRenderer targetRenderer = fish.GetComponent<SpriteRenderer>();
         SpriteRenderer prefabRenderer = speciesPrefab.GetComponent<SpriteRenderer>();
         if (targetRenderer != null && prefabRenderer != null)
         {
             targetRenderer.sprite = prefabRenderer.sprite;
             targetRenderer.size = prefabRenderer.size;
-        }
-
-        Animator targetAnimator = fish.GetComponent<Animator>();
-        Animator prefabAnimator = speciesPrefab.GetComponent<Animator>();
-        if (targetAnimator != null && prefabAnimator != null)
-        {
-            targetAnimator.runtimeAnimatorController = prefabAnimator.runtimeAnimatorController;
         }
 
         int selectedFish = prefabName == LocalPlayManager.TroutFishPrefabName ? 1 : 0;
