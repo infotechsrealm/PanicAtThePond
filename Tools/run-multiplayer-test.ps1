@@ -35,6 +35,11 @@ param(
     [int]$ScreenWidth = 960,
     [int]$ScreenHeight = 540,
     [switch]$Hold,
+    # Skip the golden fish chase: "host" or "client" eats the golden fish at once and becomes the
+    # fisherman (the game's real catch, triggered by moving that fish onto the golden fish).
+    # Empty keeps the old behaviour: the run ends in the golden fish round.
+    [ValidateSet("", "host", "client")]
+    [string]$GoldCatcher = "",
     [switch]$KeepWindows,
     [switch]$RawLogs
 )
@@ -77,6 +82,7 @@ $hostArgs = $common + @("-logFile", $hostLog, "-autotest", "host",
                         "-testroom", $Room, "-testnick", "AutoHost",
                         "-testtimeout", "$([Math]::Max(30, $TimeoutSeconds - 30))")
 if ($Hold)             { $hostArgs += @("-testhold") }
+if ($GoldCatcher)      { $hostArgs += @("-testcatchgold", $GoldCatcher) }
 if ($HostFishHat)      { $hostArgs += @("-testfishhat", $HostFishHat) }
 if ($HostFishermanHat) { $hostArgs += @("-testfishermanhat", $HostFishermanHat) }
 $hostArgs = $hostArgs | ForEach-Object { Quote-Arg $_ }
@@ -90,6 +96,7 @@ $clientArgs = $common + @("-logFile", $clientLog, "-autotest", "client",
                           "-testroom", $Room, "-testnick", "AutoClient",
                           "-testtimeout", "$([Math]::Max(30, $TimeoutSeconds - 30))")
 if ($Hold)               { $clientArgs += @("-testhold") }
+if ($GoldCatcher)        { $clientArgs += @("-testcatchgold", $GoldCatcher) }
 if ($ClientFishHat)      { $clientArgs += @("-testfishhat", $ClientFishHat) }
 if ($ClientFishermanHat) { $clientArgs += @("-testfishermanhat", $ClientFishermanHat) }
 $clientArgs = $clientArgs | ForEach-Object { Quote-Arg $_ }

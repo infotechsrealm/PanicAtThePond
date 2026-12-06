@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
+using PanicAtThePond.Controllers;
 using PanicAtThePond.Managers;
 using PanicAtThePond.UI;
 using Photon.Pun;
@@ -41,6 +42,7 @@ namespace PanicAtThePond.Testing
         private const string FishHatArg = "-testfishhat";
         private const string FishermanHatArg = "-testfishermanhat";
         private const string HoldArg = "-testhold";
+        private const string CatchGoldArg = "-testcatchgold";
 
         private string role = "host";
         private string roomName = "AUTOTEST_ROOM";
@@ -49,6 +51,9 @@ namespace PanicAtThePond.Testing
         private string fishHat;
         private string fishermanHat;
         private bool hold;
+        // Which side eats the golden fish and becomes the fisherman: "host", "client" or empty
+        // (nobody; the run stays in the golden fish round, as it always did).
+        private string goldCatcher;
 
         private float startTime;
         private int failures;
@@ -73,7 +78,7 @@ namespace PanicAtThePond.Testing
         /// be screenshotted and inspected while a built player holds the other seat.
         /// </summary>
         public static AutoTestDirector StartInEditor(string role, string room, string fishHat,
-            string fishermanHat = null, bool hold = true)
+            string fishermanHat = null, bool hold = true, string goldCatcher = null)
         {
             var go = new GameObject("~AutoTestDirector");
             DontDestroyOnLoad(go);
@@ -85,6 +90,7 @@ namespace PanicAtThePond.Testing
             d.fishHat = fishHat;
             d.fishermanHat = fishermanHat;
             d.hold = hold;
+            d.goldCatcher = (goldCatcher ?? string.Empty).Trim().ToLowerInvariant();
             d.stepTimeout = 90f;
             d.Begin();
             return d;
@@ -113,6 +119,7 @@ namespace PanicAtThePond.Testing
             fishHat = ReadArg(FishHatArg);
             fishermanHat = ReadArg(FishermanHatArg);
             hold = ReadFlag(HoldArg);
+            goldCatcher = (ReadArg(CatchGoldArg) ?? string.Empty).Trim().ToLowerInvariant();
 
             Begin();
         }
@@ -124,14 +131,15 @@ namespace PanicAtThePond.Testing
             Mute();
 
             ApplySelection(Shop.CosmeticRuntimeApplier.SelectedFishHatPrefKey, fishHat, "fish hat");
-            ApplySelection(Shop.CosmeticRuntimeApplier.SelectedFishermanHatPrefKey, fishermanHat, "fisherman hat");
+            EquipFishermanHat(fishermanHat);
             if (fishHat != null || fishermanHat != null)
             {
                 PlayerPrefs.Save();
             }
 
             Log("INFO", $"role={role} room='{roomName}' nick='{nickName}' product='{Application.productName}' "
-                + $"unity={Application.unityVersion} timeout={stepTimeout}s hold={hold} audio=muted");
+                + $"unity={Application.unityVersion} timeout={stepTimeout}s hold={hold} "
+                + $"goldCatcher='{goldCatcher}' audio=muted");
             StartCoroutine(RunScenario());
         }
 
@@ -323,6 +331,76 @@ namespace PanicAtThePond.Testing
             Log("STEP", "second cosmetic sample (catches cosmetics applied late)");
             ReportCosmetics();
             yield return Shot("play-late");
+
+            if (!string.IsNullOrEmpty(goldCatcher))
+            {
+                yield return FishermanPhase();
+            }
+        }
+
+        /// <summary>
+        /// Skips the golden fish chase: the chosen side's fish is moved onto the golden fish, so
+        /// the game's own catch makes it the fisherman. Both sides then report what the fisherman
+        /// looks like from where they sit.
+        /// </summary>
+        private IEnumerator FishermanPhase()
+        {
+            if (goldCatcher == role)
+            {
+                Log("STEP", "this side eats the golden fish (dev shortcut, same as F9)");
+                yield return DevShortcuts.CatchGoldenFish(stepTimeout, message => Log("INFO", message));
+            }
+            else
+            {
+                Log("STEP", $"waiting for the {goldCatcher} to eat the golden fish");
+            }
+
+            yield return Step("fisherman spawned", () => FishermanController.Instance != null);
+
+            // The fisherman's cosmetics arrive with its spawn data, then the rig settles.
+            yield return new WaitForSeconds(4f);
+            FishermanController fisherman = FishermanController.Instance;
+            if (fisherman != null)
+            {
+                PhotonView view = fisherman.GetComponent<PhotonView>();
+                Log("FISHERMAN", $"object='{fisherman.name}' "
+                    + $"{(view != null && view.IsMine ? "MINE" : $"remote(actor {view?.OwnerActorNr})")} "
+                    + $"pos={fisherman.transform.position}");
+                foreach (SpriteRenderer sr in fisherman.GetComponentsInChildren<SpriteRenderer>(true))
+                {
+                    string n = sr.gameObject.name.ToLowerInvariant();
+                    if (n.Contains("hat") || n.Contains("hair") || n.Contains("cosmetic"))
+                    {
+                        Log("FISHERMAN", $"node='{sr.gameObject.name}' sprite='{(sr.sprite == null ? "NULL" : sr.sprite.name)}' "
+                            + $"enabled={sr.enabled} active={sr.gameObject.activeInHierarchy} order={sr.sortingOrder} "
+                            + $"pos={sr.transform.position}");
+                    }
+                }
+            }
+
+            // The catcher knows which hat it chose, so it can check the hat is actually drawn
+            // (a sprite on FM_Hat, renderer on), not just that the selection was stored.
+            if (goldCatcher == role && !string.IsNullOrEmpty(fishermanHat) && fisherman != null)
+            {
+                SpriteRenderer hat = null;
+                foreach (SpriteRenderer sr in fisherman.GetComponentsInChildren<SpriteRenderer>(true))
+                {
+                    if (sr.gameObject.name == "FM_Hat") hat = sr;
+                }
+
+                if (hat == null || hat.sprite == null || !hat.enabled || !hat.gameObject.activeInHierarchy)
+                {
+                    Fail($"fisherman hat '{fishermanHat}' chosen but FM_Hat draws nothing "
+                        + $"(sprite={(hat == null || hat.sprite == null ? "NULL" : hat.sprite.name)}, enabled={hat != null && hat.enabled})");
+                }
+                else
+                {
+                    Log("OK", $"fisherman wears '{hat.sprite.name}'");
+                }
+            }
+
+            ReportCosmetics();
+            yield return Shot("fisherman");
         }
 
         /// <summary>Every networked player object this side can see, and who owns it.</summary>
@@ -505,6 +583,33 @@ namespace PanicAtThePond.Testing
 
             PlayerPrefs.SetString(prefKey, spriteName);
             Log("STEP", $"equipped {label} '{spriteName}' (PlayerPrefs['{prefKey}'])");
+        }
+
+        /// <summary>
+        /// Equips a fisherman hat through the same call the shop makes, not by writing its
+        /// PlayerPrefs key.
+        /// </summary>
+        /// <remarks>
+        /// The shop treats hat and hair as one slot: choosing a hat clears the hair. Writing only
+        /// the hat key left whatever hair an earlier session had saved, a combination no player can
+        /// reach, and the game then (correctly, for that state) drew the hair and no hat.
+        /// </remarks>
+        private void EquipFishermanHat(string spriteName)
+        {
+            if (string.IsNullOrEmpty(spriteName))
+            {
+                return;
+            }
+
+            Sprite sprite = Shop.CosmeticRuntimeApplier.GetSpriteByName(spriteName);
+            if (sprite == null)
+            {
+                Fail($"fisherman hat '{spriteName}' is not a known sprite");
+                return;
+            }
+
+            Shop.CosmeticRuntimeApplier.SelectFishermanHat(sprite);
+            Log("STEP", $"equipped fisherman hat '{sprite.name}' via SelectFishermanHat (clears hair, as the shop does)");
         }
 
         /// <summary>
