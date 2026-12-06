@@ -132,6 +132,11 @@ public class ShopManager : MonoBehaviour
     // dropdown and the panel edge; the old 3 let the wider icons run over the dropdown.
     [SerializeField] private Vector3 HatIconScaleFisherman = new Vector3(2.1f, 2.1f, 1f);
     public Vector3 HatIconScaleTurtle = new Vector3(1f, 1f, 1f);
+    [Tooltip("Scale of the hair icon in the bottom-right preview (same 155 box as the fisherman hats).")]
+    [SerializeField] private Vector3 HairIconScale = new Vector3(1.6f, 1.6f, 1f);
+
+    /// <summary>The Dressing Room's "no cosmetic" sign, shown bottom-right when nothing is worn.</summary>
+    private const string NoCosmeticIconResource = "ShopIcons/NoCosmetic";
     [SerializeField] private Vector2 VoyageDiagramAnchoredPosition = new Vector2(-200f, 190f);
     public Vector2 VoyageDiagramSize = new Vector2(1345f, 566f);
     [SerializeField] private Vector3 VoyageDiagramScale = new Vector3(0.1738731f, 0.1738731f, 0.1738731f);
@@ -162,8 +167,8 @@ public class ShopManager : MonoBehaviour
     /// <summary>Name of the runtime-created padlock overlay on locked cosmetic cells.</summary>
     private const string LockedHatSkullName = PanicAtThePond.Data.SceneObjectNames.LockedHatSkull;
 
-    /// <summary>Fallback aspect for the padlock sprite (lock.png is 185x280) if it reports no height.</summary>
-    private const float DefaultLockSpriteAspect = 0.66f;
+    /// <summary>Fallback aspect for the padlock sprite (lock.png, the iron padlock, is 96x148) if it reports no height.</summary>
+    private const float DefaultLockSpriteAspect = 96f / 148f;
 
     /// <summary>Scales below this are treated as degenerate to avoid divide-by-zero sizing.</summary>
     private const float MinimumUsableScale = 0.0001f;
@@ -1550,7 +1555,7 @@ public class ShopManager : MonoBehaviour
 
         if (hatIcon == null)
         {
-            HideBottomRightPreview();
+            ShowNoCosmeticPreview(previewImage);
             return;
         }
 
@@ -1577,6 +1582,52 @@ public class ShopManager : MonoBehaviour
         previewImage.transform.localScale = GetHatIconScale(hatIcon);
     }
 
+    /// <summary>
+    /// Position of the 155-unit preview box, pivoted bottom-right, that puts a box drawn at
+    /// <paramref name="scale"/> on the same centre as a fisherman hat (box at (-105, 15) drawn at
+    /// <see cref="HatIconScaleFisherman"/>). The box scales from its bottom-right corner, so a
+    /// smaller icon left at the hat position slid down and right off the frame.
+    /// </summary>
+    private Vector2 PreviewPositionCenteredLikeHats(float scale)
+    {
+        const float box = 155f;
+        float shift = box * 0.5f * (HatIconScaleFisherman.x - scale);
+        return new Vector2(-105f - shift, 15f + shift);
+    }
+
+    /// <summary>
+    /// Bottom-right preview when no hat (or hair) is worn: the Dressing Room's "none" sign, so the
+    /// corner reads as "nothing equipped" instead of going blank.
+    /// </summary>
+    private void ShowNoCosmeticPreview(Image previewImage)
+    {
+        Sprite none = Resources.Load<Sprite>(NoCosmeticIconResource);
+        if (previewImage == null || none == null)
+        {
+            HideBottomRightPreview();
+            return;
+        }
+
+        RectTransform rt = previewImage.rectTransform;
+        if (ShopPreviewRoot != null && rt.parent != ShopPreviewRoot.transform)
+        {
+            rt.SetParent(ShopPreviewRoot.transform, false);
+        }
+
+        rt.anchorMin = new Vector2(1f, 0f);
+        rt.anchorMax = new Vector2(1f, 0f);
+        rt.pivot = new Vector2(1f, 0f);
+        rt.sizeDelta = new Vector2(155f, 155f);
+        rt.localScale = Vector3.one;
+        rt.anchoredPosition = PreviewPositionCenteredLikeHats(1f);
+
+        previewImage.sprite = none;
+        previewImage.preserveAspect = true;
+        previewImage.enabled = true;
+        previewImage.gameObject.SetActive(true);
+        previewImage.transform.SetAsLastSibling();
+    }
+
     private Vector3 GetHatIconScale(Sprite hatIcon)
     {
         string n = hatIcon != null ? hatIcon.name.ToLowerInvariant() : string.Empty;
@@ -1594,13 +1645,12 @@ public class ShopManager : MonoBehaviour
             return HatIconScaleTurtle;
         }
 
+        // The hair icons are the artist's 128x128 tiles now, like the hats. The old per-colour
+        // scales (2x red, 1x black in a 500 box) were tuned to small cut-outs and drew the new
+        // hair about twice the size of a hat.
         if (n.Contains("hair"))
         {
-            if (n.Contains("red"))
-            {
-                return new Vector3(2f, 2f, 2f);
-            }
-            return Vector3.one; // hair tuft icon: shown near native size
+            return HairIconScale;
         }
 
         // Fisherman hats keep their original scale; only fish hats are shrunk to medium-small.
@@ -1619,7 +1669,7 @@ public class ShopManager : MonoBehaviour
 
         if (hatIcon == null)
         {
-            HideBottomRightPreview();
+            ShowNoCosmeticPreview(previewImage);
             return;
         }
 
@@ -1685,28 +1735,7 @@ public class ShopManager : MonoBehaviour
         }
         else
         {
-            if (name.Contains("hair"))
-            {
-                if (name.Contains("red"))
-                {
-                    // Red hair (1st reference image)
-                    rt.anchorMin = new Vector2(1f, 0f);
-                    rt.anchorMax = new Vector2(1f, 0f);
-                    rt.pivot = new Vector2(1f, 0f);
-                    rt.anchoredPosition = new Vector2(-145f, -90f);
-                    rt.sizeDelta = new Vector2(200f, 200f);
-                }
-                else
-                {
-                    // Black hair (2nd reference image)
-                    rt.anchorMin = new Vector2(1f, 0f);
-                    rt.anchorMax = new Vector2(1f, 0f);
-                    rt.pivot = new Vector2(1f, 0f);
-                    rt.anchoredPosition = new Vector2(-85f, -170f);
-                    rt.sizeDelta = new Vector2(500f, 500f);
-                }
-            }
-            else
+            // Hats and hair share one box: every icon is the artist's 128x128 tile.
             {
                 // Every fisherman hat icon is now the artist's 128x128 shop icon, drawn on the same
                 // canvas, so one box fits them all. The per-hat sizes that stood here were tuned to
@@ -1714,7 +1743,11 @@ public class ShopManager : MonoBehaviour
                 rt.anchorMin = new Vector2(1f, 0f);
                 rt.anchorMax = new Vector2(1f, 0f);
                 rt.pivot = new Vector2(1f, 0f);
-                rt.anchoredPosition = new Vector2(-105f, 15f);
+                // The hair tile's art sits lower in its 128 px canvas than a hat's, so it is lifted
+                // to line up with where the hats draw.
+                rt.anchoredPosition = name.Contains("hair")
+                    ? PreviewPositionCenteredLikeHats(HairIconScale.x) + new Vector2(0f, 40f)
+                    : new Vector2(-105f, 15f);
                 rt.sizeDelta = new Vector2(155f, 155f);
                 previewImage.preserveAspect = true;
             }
@@ -1811,6 +1844,14 @@ public class ShopManager : MonoBehaviour
 
     private void UpdateDisplayedDropdownOptions()
     {
+        // Leaving a Dressing Room clears both flags while the shop page keeps showing the same fish
+        // or fisherman. With neither set every option was hidden, so the dropdown opened as an empty
+        // white box that nothing could be picked from. Recover the flag from what is on screen.
+        if (!isFishSelected && !isFishermanSelected)
+        {
+            RestoreSelectionFlagsFromDisplay();
+        }
+
         if (isFishermanSelected)
         {
             // Hide fish-only options; show fisherman Hat + Hair (last two buttons in the dropdown list).
@@ -3410,16 +3451,38 @@ public class ShopManager : MonoBehaviour
             }
         }
 
+        // Same as clicking that entry in the Display dropdown, so the flags, the Display label, the
+        // HAT/HAIR options and the bottom-right preview all agree with the character on screen.
+        // Setting only the flags left "DISPLAY: FISHERMAN" over a fish.
         if (fishShowing)
         {
-            isFishSelected = true;
-            isFishermanSelected = false;
+            SelectFishDisplay();
         }
         else if (FishermanDisplayObject != null && FishermanDisplayObject.activeInHierarchy)
         {
-            isFishermanSelected = true;
-            isFishSelected = false;
+            SelectFishermanDisplay();
         }
+    }
+
+    /// <summary>
+    /// Re-syncs the shop page the moment it is back on screen with neither character selected —
+    /// i.e. right after leaving a Dressing Room — instead of waiting for the next dropdown click.
+    /// </summary>
+    private void LateUpdate()
+    {
+        if (isFishSelected || isFishermanSelected)
+        {
+            return;
+        }
+
+        if (ShopPreviewRoot == null || !ShopPreviewRoot.activeInHierarchy
+            || (ShopItemPanel != null && ShopItemPanel.activeInHierarchy)
+            || (SaltShopPanel != null && SaltShopPanel.activeInHierarchy))
+        {
+            return;
+        }
+
+        RestoreSelectionFlagsFromDisplay();
     }
 
     private bool IsFishDisplayVisible()

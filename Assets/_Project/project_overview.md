@@ -2011,3 +2011,32 @@ REGRESSION CHECKED: EditMode suite 54/73 both before and after these changes (th
 stale v1-art audits: HeadCrownTable, legacy hat controllers, Gold Cap not in the audit list).
 NOT TESTED: fisherman hats in a live match (the automated round had no fisherman); the release build;
 the Play-scene controls rig rendered at runtime (the identical Dash copy was checked).
+
+## 29. Client feedback Dec 3 (2026-12-06)
+
+- **Old art swapped:** the fish wardrobe's fish button (`FishTab_Bass`), the fisherman wardrobe's hair tab
+  (`FishermanTab_Head`, v2 head + black hair) and the hints panel's dead bass (`Hint_DeadBass`), all cut
+  from the v2 sheets.
+- **Lock:** the artist's iron padlock, trimmed to 96x148, replaces `Resources/ShopUI/SaltShop/lock.png`
+  (the skull padlock, which had stray pixels). The same file feeds the Sal-T shelves and both wardrobes'
+  locked cells, and sizing reads the sprite's own aspect, so nothing else changed.
+- **Bottom-right preview:** nothing worn now shows `Resources/ShopIcons/NoCosmetic` (the Dressing Room's
+  "none" sign on its white tile) instead of going blank. Hair uses the hat box at `HairIconScale` 1.6,
+  centred where hats draw (`PreviewPositionCenteredLikeHats`). The old 2x / 500-box hair sizes were tuned
+  to cut-outs.
+- **White, unresponsive dropdown:** leaving a Dressing Room clears `isFishSelected`/`isFishermanSelected`
+  while the page keeps showing a character. `UpdateDisplayedDropdownOptions` then hid every option, so
+  the list opened empty. It now recovers via `RestoreSelectionFlagsFromDisplay`, which does a full
+  `SelectFishDisplay`/`SelectFishermanDisplay` (flags, Display label, options, preview). A `LateUpdate`
+  re-syncs as soon as the page is back, which also fixed "DISPLAY: FISHERMAN" shown over the fish.
+- **In-match settings (Play `Canvas_Play/Setting`):** laid out like the main-menu Settings (scale 2 on
+  sliders/Back/Close; Lobby/Controls/Achievements stacked at 1.6). Captured 4:3 to 21:9.
+- **Backgrounds:** every match uses the pond (BG_2). The map used to be rolled per match against the old
+  LargeMap, which Deep Sea Fishing hit most. The delivered `Background.zip` is pixel-identical to the pond
+  layers already in `Art/Sprites/Backgrounds/Pond`.
+- **Builds never wait on Unity's save dialog:** `Editor/BuildPreflight.SaveEverything()` runs first in
+  `ProjectBuilder` and `MultiplayerTestBuild`, saving open scenes and assets with no prompt.
+
+TESTED: wardrobes, Sal-T shop, bottom-right preview (hair, none for fish and fisherman) and the Dressing
+Room in/out dropdown flow in play mode with screenshots; settings at 5 aspects; two-player match 2/2
+PASS on the pond background. NOT TESTED: the hints panel screen itself; fisherman hats in a live match.

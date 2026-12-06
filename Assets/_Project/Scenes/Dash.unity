@@ -16895,9 +16895,9 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: fec9fca509575e7468d3e0d615bb87a8, type: 3}
+  m_Sprite: {fileID: 21300000, guid: 674fbbeb5d433a347836b0fc716dd89c, type: 3}
   m_Type: 0
-  m_PreserveAspect: 0
+  m_PreserveAspect: 1
   m_FillCenter: 1
   m_FillMethod: 4
   m_FillAmount: 1
@@ -40872,7 +40872,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: 177a375e3fdcee5479a5240a157e00de, type: 3}
+  m_Sprite: {fileID: 21300000, guid: 617cb8effba9a4a4c8c8fa992962b432, type: 3}
   m_Type: 0
   m_PreserveAspect: 1
   m_FillCenter: 1
@@ -43219,6 +43219,7 @@ MonoBehaviour:
   HatIconScaleNormal: {x: 1.6, y: 1.6, z: 1}
   HatIconScaleFisherman: {x: 2.1, y: 2.1, z: 1}
   HatIconScaleTurtle: {x: 1, y: 1, z: 1}
+  HairIconScale: {x: 1.6, y: 1.6, z: 1}
   VoyageDiagramAnchoredPosition: {x: -244, y: 154}
   VoyageDiagramSize: {x: 1345, y: 566}
   VoyageDiagramScale: {x: 0.1738731, y: 0.1738731, z: 0.1738731}
@@ -51061,9 +51062,9 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 4483450297875844613, guid: 8d09a95ab9886ac4eb66c2851d4c17f6, type: 3}
+  m_Sprite: {fileID: 21300000, guid: 9e6ca5427187b404a928749ea6685d6e, type: 3}
   m_Type: 0
-  m_PreserveAspect: 0
+  m_PreserveAspect: 1
   m_FillCenter: 1
   m_FillMethod: 4
   m_FillAmount: 1

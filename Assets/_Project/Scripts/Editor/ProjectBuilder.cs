@@ -25,6 +25,9 @@ namespace PanicAtThePond.Editor
         [MenuItem("Panic At The Pond/Build Windows Player")]
         public static void BuildWindows64()
         {
+            // Never stop on Unity's "save modified scenes?" dialog: builds run unattended.
+            BuildPreflight.SaveEverything();
+
             string[] scenes = EditorBuildSettings.scenes
                 .Where(scene => scene.enabled)
                 .Select(scene => scene.path)

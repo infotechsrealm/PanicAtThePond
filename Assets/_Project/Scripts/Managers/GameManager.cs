@@ -178,7 +178,14 @@ public class GameManager : MonoBehaviourPunCallbacks
         if (possibleBGSprites != null && possibleBGSprites.Length > 0 &&
             possibleWaterSprites != null && possibleWaterSprites.Length == possibleBGSprites.Length)
         {
-            int randomIndex = ResolveSynchronizedBackgroundIndex(possibleBGSprites.Length);
+            // Every game mode uses the new pond art (client request, Dec 2026). The map used to be
+            // rolled per match between BG_2 (the layered pond) and the old LargeMap, so Deep Sea
+            // Fishing, with five rounds, showed the old background most often. The roll is kept as a
+            // fallback for a scene that has no pond layers.
+            int pondIndex = System.Array.FindIndex(possibleBGSprites, s => s != null && s.name.Contains("BG_2"));
+            int randomIndex = pondIndex >= 0 && pondBackgroundLayers != null
+                ? pondIndex
+                : ResolveSynchronizedBackgroundIndex(possibleBGSprites.Length);
 
             if (mainBGImage != null && possibleBGSprites[randomIndex] != null)
             {

@@ -47,6 +47,9 @@ namespace PanicAtThePond.Editor
         /// </summary>
         public static bool Build(bool host, bool client)
         {
+            // Never stop on Unity's "save modified scenes?" dialog: builds run unattended.
+            BuildPreflight.SaveEverything();
+
             // Two windowed players on one desktop means one of them is always unfocused. Without
             // this the unfocused player stops running its player loop entirely: it stops sending,
             // stops receiving, and eventually times out of the room. Every two-instance test would

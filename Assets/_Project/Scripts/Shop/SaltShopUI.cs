@@ -882,7 +882,7 @@ public class SaltShopUI : MonoBehaviour
         Vector2 lockOffset;
         if (!TryGetContentFit(lockSprite, LockContentHeight, out lockSize, out lockOffset))
         {
-            lockSize = SizeForSprite(lockSprite, LockContentHeight, 185f / 280f);
+            lockSize = SizeForSprite(lockSprite, LockContentHeight, 96f / 148f);
             lockOffset = Vector2.zero;
         }
         RectTransform lockRect = CreateAnchored("Lock", itemsRoot, ClampAnchor(slotAnchor, lockSize), lockSize);
