@@ -63,12 +63,18 @@ public class HungerSystem : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Refills hunger by <paramref name="amount"/> out of 100 of the FULL bar — the Debug Mode
+    /// "Hunger Worm Rate amount ../100" setting.
+    /// </summary>
+    /// <remarks>
+    /// This used to add <c>amount</c> percent of the CURRENT value, so a worm restored less the
+    /// hungrier the fish was (almost nothing near starving) and changing the setting barely showed
+    /// in play.
+    /// </remarks>
     public void AddHunger(float amount)
     {
-        Debug.Log("hungerBar.value = "+ hungerBar.value +"asa"+ amount);
-        Debug.Log("hungerBar incressval = "+ (hungerBar.value * amount) / 100);
-
-        currentHunger += (hungerBar.value*amount)/100;
+        currentHunger += maxHunger * amount / 100f;
         currentHunger = Mathf.Clamp(currentHunger, 0f, maxHunger);
         hungerBar.value = currentHunger;
     }

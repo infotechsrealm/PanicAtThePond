@@ -15,6 +15,12 @@ namespace PanicAtThePond.Gameplay
 {
 public class WormSpawner : MonoBehaviourPunCallbacks 
 {
+    /// <summary>
+    /// In-game worm size, as a scale on the Worm / HookWorm prefabs (client asked for half size,
+    /// Dec 8). Code that re-parents a worm onto the hook restores this instead of 1.
+    /// </summary>
+    public const float WormScale = 0.5f;
+
 
     public GameObject wormPrefab, goldFish;
     [SerializeField] private float spawnInterval = 3f;

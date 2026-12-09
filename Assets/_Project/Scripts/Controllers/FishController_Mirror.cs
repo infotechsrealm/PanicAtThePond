@@ -157,6 +157,16 @@ public class FishController_Mirror : NetworkBehaviour
         Debug.Log("connectionToClient: " + connectionToClient);
         MarkMeDead(false);
 
+        // This component sits on the fish prefab in every match, but it only owns cosmetics in a
+        // LAN (Mirror) game. In an online (Photon) game Mirror is not running, so isLocalPlayer is
+        // false for every fish and the branch below applied the SyncVar's DEFAULT species (0 =
+        // bass) to all of them: every trout turned into a bass on every screen, while still
+        // moving at trout speed. Photon fish get their species from FishController instead.
+        if (GS.Instance == null || !GS.Instance.isLan)
+        {
+            return;
+        }
+
         // PDF 1.1.8: "Make sure each player in the game can adjust their fish type, fish cosmetics
         // and Fisherman cosmetics individually."
         // This block used to apply THIS machine's own PlayerPrefs selection to every fish it saw,
@@ -508,7 +518,7 @@ public class FishController_Mirror : NetworkBehaviour
             {
                 worm.transform.SetParent(FishermanController_Mirror.Instance.hook.wormParent, false);
                 worm.transform.localPosition = Vector3.zero;
-                worm.transform.localScale = Vector3.one;
+                worm.transform.localScale = Vector3.one * WormSpawner.WormScale;
             }
             else
             {

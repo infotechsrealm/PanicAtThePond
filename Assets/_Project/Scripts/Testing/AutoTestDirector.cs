@@ -43,6 +43,12 @@ namespace PanicAtThePond.Testing
         private const string FishermanHatArg = "-testfishermanhat";
         private const string HoldArg = "-testhold";
         private const string CatchGoldArg = "-testcatchgold";
+        private const string ModeArg = "-testmode";
+        private const string SettingsArg = "-testsettings";
+        private const string SpeciesArg = "-testspecies";
+        private const string EndRoundArg = "-testendround";
+        private const string TieArg = "-testtie";
+        private const string WatchArg = "-testwatch";
 
         private string role = "host";
         private string roomName = "AUTOTEST_ROOM";
@@ -54,6 +60,14 @@ namespace PanicAtThePond.Testing
         // Which side eats the golden fish and becomes the fisherman: "host", "client" or empty
         // (nobody; the run stays in the golden fish round, as it always did).
         private string goldCatcher;
+
+        // Game-flow switches (all test-only; see ApplyHostMatchSetup / FlowWatch).
+        private int gameMode = -1;          // -testmode 0|1|2: the lobby's game mode dropdown
+        private string settingsSpec;        // -testsettings "hungerDepletionRate=25,troutSpeed=6"
+        private int species = -1;           // -testspecies 0|1: bass / trout for this player
+        private string endRoundMessage;     // -testendround "Fishes Win!": host ends the round
+        private bool forceTie;              // -testtie: equal scores when the score screen shows
+        private float watchSeconds;         // -testwatch N: follow the end-of-round flow for N s
 
         private float startTime;
         private int failures;
@@ -120,6 +134,12 @@ namespace PanicAtThePond.Testing
             fishermanHat = ReadArg(FishermanHatArg);
             hold = ReadFlag(HoldArg);
             goldCatcher = (ReadArg(CatchGoldArg) ?? string.Empty).Trim().ToLowerInvariant();
+            if (int.TryParse(ReadArg(ModeArg), out int mode)) gameMode = mode;
+            settingsSpec = ReadArg(SettingsArg);
+            if (int.TryParse(ReadArg(SpeciesArg), out int fish)) species = fish;
+            endRoundMessage = ReadArg(EndRoundArg);
+            forceTie = ReadFlag(TieArg);
+            if (float.TryParse(ReadArg(WatchArg), out float watch)) watchSeconds = watch;
 
             Begin();
         }
@@ -132,6 +152,20 @@ namespace PanicAtThePond.Testing
 
             ApplySelection(Shop.CosmeticRuntimeApplier.SelectedFishHatPrefKey, fishHat, "fish hat");
             EquipFishermanHat(fishermanHat);
+            if (species >= 0)
+            {
+                // Trout is normally earned; a test player starts with nothing unlocked.
+                if (species == 1) PlayerPrefs.SetInt(Shop.LocalPlayManager.TroutUnlockedPrefKey, 1);
+                // Saved AND runtime, exactly as the shop's species arrows do: the match re-reads the
+                // saved choice, so setting only the runtime value spawned a trout that then turned
+                // back into a bass (a combination no player can reach).
+                PlayerPrefs.SetInt(Shop.LocalPlayManager.SelectedFishPrefKey, species);
+                PlayerPrefs.SetString(Shop.LocalPlayManager.SelectedFishPrefabPrefKey,
+                    Shop.LocalPlayManager.GetFishPrefabNameForSelection(species));
+                Shop.LocalPlayManager.SetRuntimeSelectedFishIndex(species);
+                PlayerPrefs.Save();
+                Log("STEP", $"selected fish species {species} ({(species == 1 ? "trout" : "bass")})");
+            }
             if (fishHat != null || fishermanHat != null)
             {
                 PlayerPrefs.Save();
@@ -164,6 +198,13 @@ namespace PanicAtThePond.Testing
             if (AudioListener.volume != 0f || !AudioListener.pause)
             {
                 Mute();
+            }
+
+            // A Development build pops its console up on any error (Steam is not running on a test
+            // machine), and it covers the lower part of every screenshot.
+            if (Debug.developerConsoleVisible)
+            {
+                Debug.developerConsoleVisible = false;
             }
         }
 
@@ -240,6 +281,7 @@ namespace PanicAtThePond.Testing
             // Broadcast the visibility mode the way the lobby dropdown does. Setting the GS flags on
             // the host alone is not enough: the fish-side cover is decided on each client from its
             // own flags, so without this every client would play the default mode.
+            ApplyHostMatchSetup(menu);
             menu.SetVissiblity_Photon_RPC();
             Log("STEP", $"visibility broadcast: clear={GS.Instance.ClearWaters} murky={GS.Instance.MurkyWaters} "
                 + $"deep={GS.Instance.DeepWaters} reflective={GS.Instance.ReflectiveWater}");
@@ -332,10 +374,162 @@ namespace PanicAtThePond.Testing
             ReportCosmetics();
             yield return Shot("play-late");
 
+            ReportSpeed();
+
             if (!string.IsNullOrEmpty(goldCatcher))
             {
                 yield return FishermanPhase();
             }
+
+            if (!string.IsNullOrEmpty(endRoundMessage) && role == "host")
+            {
+                yield return new WaitForSeconds(1f);
+                Log("STEP", $"host ends the round: TriggerRoundEnd(\"{endRoundMessage}\")");
+                GameManager.Instance.TriggerRoundEnd(endRoundMessage);
+            }
+
+            if (watchSeconds > 0f)
+            {
+                yield return FlowWatch(watchSeconds);
+            }
+        }
+
+        // ------------------------------------------------------------------ game-flow switches
+
+        /// <summary>
+        /// Host only, in the lobby before Start: the game mode and Debug Mode settings, set and
+        /// broadcast through the same calls the lobby dropdown and the score page make.
+        /// </summary>
+        private void ApplyHostMatchSetup(CreateJoinManager menu)
+        {
+            if (gameMode >= 0)
+            {
+                GS.Instance.currentGameMode = gameMode;
+                menu.CallGameMode_Photon_RPC();
+                Log("STEP", $"game mode set to {gameMode} and broadcast");
+            }
+
+            if (string.IsNullOrEmpty(settingsSpec))
+            {
+                return;
+            }
+
+            Data.ScoreSystemSettings settings = GS.Instance.scoreSystemSettings;
+            foreach (string pair in settingsSpec.Split(','))
+            {
+                string[] kv = pair.Split('=');
+                if (kv.Length != 2) continue;
+                FieldInfo field = typeof(Data.ScoreSystemSettings).GetField(kv[0].Trim());
+                if (field == null)
+                {
+                    Fail($"unknown score setting '{kv[0]}'");
+                    continue;
+                }
+
+                field.SetValue(settings, kv[1].Trim());
+            }
+
+            GS.Instance.BroadcastScoreSystemSettingsIfHost();
+            Log("STEP", $"Debug Mode settings set and broadcast: {settingsSpec}");
+        }
+
+        /// <summary>This player's fish: species and the speed it actually moves at.</summary>
+        private void ReportSpeed()
+        {
+            FishController fish = GameManager.Instance != null ? GameManager.Instance.myFish : null;
+            if (fish == null)
+            {
+                Log("INFO", "no local fish to report speed for");
+                return;
+            }
+
+            bool isTrout = Shop.CosmeticRuntimeApplier.IsTroutFish(fish.gameObject);
+            if (species >= 0 && isTrout != (species == 1))
+            {
+                Fail($"chose {(species == 1 ? "trout" : "bass")} but this player's fish is a {(isTrout ? "trout" : "bass")}");
+            }
+
+            // Every fish this side can see, so the other player's species shows up too.
+            foreach (FishController other in GameManager.Instance.allFishes)
+            {
+                if (other == null) continue;
+                Log("SPECIES", $"{other.name} {(other == fish ? "MINE" : "remote")}: "
+                    + $"{(Shop.CosmeticRuntimeApplier.IsTroutFish(other.gameObject) ? "trout" : "bass")} "
+                    + $"sprite={(other.GetComponent<SpriteRenderer>().sprite != null ? other.GetComponent<SpriteRenderer>().sprite.name : "-")}");
+            }
+
+            Data.ScoreSystemSettings settings = GS.Instance.scoreSystemSettings;
+            Log("SPEED", $"species={(Shop.CosmeticRuntimeApplier.IsTroutFish(fish.gameObject) ? "trout" : "bass")} "
+                + $"speed={fish.speed} (settings here: bass={settings?.bassSpeed} trout={settings?.troutSpeed} "
+                + $"hungerWormRate={settings?.hungerWormRateAmount} depletion={settings?.hungerDepletionRate})");
+        }
+
+        /// <summary>
+        /// Follows the end of a round: logs and screenshots every change of what is on screen
+        /// (game over panel, score screen, winner screen, tiebreaker, scene, round number).
+        /// </summary>
+        private IEnumerator FlowWatch(float seconds)
+        {
+            Log("STEP", $"watching the end-of-round flow for {seconds}s");
+            float end = Time.realtimeSinceStartup + seconds;
+            string last = null;
+            bool tieApplied = false;
+            int shot = 0;
+            while (Time.realtimeSinceStartup < end)
+            {
+                string state = DescribeFlowState(out bool scoreShowing);
+                if (forceTie && scoreShowing && !tieApplied && GS.Instance.playerScores.Count > 1)
+                {
+                    // Test-only: make the top score shared, the way two players drawing would.
+                    var names = new List<string>(GS.Instance.playerScores.Keys);
+                    int top = 0;
+                    foreach (int v in GS.Instance.playerScores.Values) top = Mathf.Max(top, v);
+                    foreach (string n in names) GS.Instance.playerScores[n] = top;
+                    tieApplied = true;
+                    Log("STEP", $"forced a tie: every player on {top}");
+                }
+
+                if (state != last)
+                {
+                    last = state;
+                    Log("FLOW", state);
+                    yield return Shot($"flow{++shot:00}");
+                }
+
+                yield return new WaitForSecondsRealtime(0.25f);
+            }
+        }
+
+        private string DescribeFlowState(out bool scoreShowing)
+        {
+            scoreShowing = false;
+            var sb = new StringBuilder();
+            sb.Append($"scene={SceneManager.GetActiveScene().name} mode={GS.Instance.currentGameMode} round={GS.Instance.currentRound}");
+            GameManager gm = GameManager.Instance;
+            if (gm != null && gm.gameOverPanel != null && gm.gameOverPanel.activeInHierarchy)
+            {
+                sb.Append($" GAMEOVER('{(gm.gameOverText != null ? gm.gameOverText.text : "")}'");
+                if (UI.GameOver.Instance != null)
+                {
+                    sb.Append($" playAgain={UI.GameOver.Instance.playAgainBtn.gameObject.activeInHierarchy}"
+                        + $" lobby={UI.GameOver.Instance.lobbyButton.gameObject.activeInHierarchy}");
+                }
+
+                sb.Append(")");
+            }
+
+            if (ScoreManager.Instance != null)
+            {
+                GameObject score = GetPrivateField<GameObject>(ScoreManager.Instance, "scoreScreen");
+                GameObject winner = GetPrivateField<GameObject>(ScoreManager.Instance, "winnerScreen");
+                if (score != null && score.activeInHierarchy) { sb.Append(" SCORESCREEN"); scoreShowing = true; }
+                if (winner != null && winner.activeInHierarchy) sb.Append(" WINNERSCREEN");
+            }
+
+            if (GameObject.Find("TiePreloderUI(Clone)") != null) sb.Append(" TIEBREAKER");
+            sb.Append(" scores=");
+            foreach (var kv in GS.Instance.playerScores) sb.Append($"{kv.Key}:{kv.Value} ");
+            return sb.ToString().TrimEnd();
         }
 
         /// <summary>

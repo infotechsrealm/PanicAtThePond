@@ -40,6 +40,20 @@ param(
     # Empty keeps the old behaviour: the run ends in the golden fish round.
     [ValidateSet("", "host", "client")]
     [string]$GoldCatcher = "",
+    # Game-flow switches (test players only):
+    #   -Mode 0|1|2            Quick Survivalist / Quick Cast / Deep Sea Fishing (host sets + broadcasts)
+    #   -Settings "a=b,c=d"    Debug Mode score settings by field name, e.g. "hungerDepletionRate=25"
+    #   -HostSpecies/-ClientSpecies 0|1   bass / trout
+    #   -EndRound "Fishes Win!"           host ends the round once the match is running
+    #   -Tie                   both sides make the top score shared when the score screen shows
+    #   -Watch N               log + screenshot every screen change for N seconds after the start
+    [int]$Mode = -1,
+    [string]$Settings = "",
+    [int]$HostSpecies = -1,
+    [int]$ClientSpecies = -1,
+    [string]$EndRound = "",
+    [switch]$Tie,
+    [int]$Watch = 0,
     [switch]$KeepWindows,
     [switch]$RawLogs
 )
@@ -83,6 +97,12 @@ $hostArgs = $common + @("-logFile", $hostLog, "-autotest", "host",
                         "-testtimeout", "$([Math]::Max(30, $TimeoutSeconds - 30))")
 if ($Hold)             { $hostArgs += @("-testhold") }
 if ($GoldCatcher)      { $hostArgs += @("-testcatchgold", $GoldCatcher) }
+if ($Mode -ge 0)       { $hostArgs += @("-testmode", "$Mode") }
+if ($Settings)         { $hostArgs += @("-testsettings", $Settings) }
+if ($HostSpecies -ge 0){ $hostArgs += @("-testspecies", "$HostSpecies") }
+if ($EndRound)         { $hostArgs += @("-testendround", $EndRound) }
+if ($Tie)              { $hostArgs += @("-testtie") }
+if ($Watch -gt 0)      { $hostArgs += @("-testwatch", "$Watch") }
 if ($HostFishHat)      { $hostArgs += @("-testfishhat", $HostFishHat) }
 if ($HostFishermanHat) { $hostArgs += @("-testfishermanhat", $HostFishermanHat) }
 $hostArgs = $hostArgs | ForEach-Object { Quote-Arg $_ }
@@ -97,6 +117,9 @@ $clientArgs = $common + @("-logFile", $clientLog, "-autotest", "client",
                           "-testtimeout", "$([Math]::Max(30, $TimeoutSeconds - 30))")
 if ($Hold)               { $clientArgs += @("-testhold") }
 if ($GoldCatcher)        { $clientArgs += @("-testcatchgold", $GoldCatcher) }
+if ($ClientSpecies -ge 0){ $clientArgs += @("-testspecies", "$ClientSpecies") }
+if ($Tie)                { $clientArgs += @("-testtie") }
+if ($Watch -gt 0)        { $clientArgs += @("-testwatch", "$Watch") }
 if ($ClientFishHat)      { $clientArgs += @("-testfishhat", $ClientFishHat) }
 if ($ClientFishermanHat) { $clientArgs += @("-testfishermanhat", $ClientFishermanHat) }
 $clientArgs = $clientArgs | ForEach-Object { Quote-Arg $_ }

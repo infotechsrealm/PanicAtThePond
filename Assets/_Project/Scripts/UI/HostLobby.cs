@@ -36,12 +36,8 @@ public class HostLobby : MonoBehaviourPunCallbacks
     private static readonly Vector2 FishTimerLabelOffset = new Vector2(-115f, 0f);
     private static readonly Vector2 HungerDepletionInputOffset = new Vector2(155f, 0f);
     private static readonly Vector2 HungerDepletionLabelOffset = new Vector2(0f, 55f);
-    private static readonly Vector2 TroutSpeedInputPosition = new Vector2(310f, -318f);
-    private static readonly Vector2 TroutSpeedInputSize = new Vector2(49.4f, 42.2f);
     private static readonly Vector2 BassSpeedInputOffset = new Vector2(0f, -62f);
     private static readonly Vector2 BassSpeedLabelOffset = new Vector2(-140f, 0f);
-    private static readonly Vector2 DepletionLabelPosition = new Vector2(163f, -270f);
-    private static readonly Vector2 DepletionLabelSize = new Vector2(180f, 56f);
     private static readonly Vector2 ScoreResetButtonPosition = new Vector2(-190f, -105f);
 
     [SerializeField] private PlayerTableManager playerTableManager;
@@ -98,6 +94,7 @@ public class HostLobby : MonoBehaviourPunCallbacks
         ScoreUI.SetActive(true);
         RefreshScoreSystemUIFromState();
         CloseScoreSecondPage();
+        ApplyScoreDebugExactRects();
     }
 
     public void Close_Score()
@@ -400,6 +397,8 @@ public class HostLobby : MonoBehaviourPunCallbacks
         {
             scoreSecondPage.SetActive(true);
         }
+
+        ApplyScoreDebugExactRects();
     }
 
     private void CloseScoreSecondPage()
@@ -685,25 +684,86 @@ public class HostLobby : MonoBehaviourPunCallbacks
         }
     }
 
+    /// <summary>
+    /// Places the boxes this script adds (trout speed, hunger depletion) under their labels.
+    /// </summary>
+    /// <remarks>
+    /// These boxes are copies of other boxes, whose anchors differ, so a fixed anchoredPosition put
+    /// the trout box off the page (the client saw an empty space under "Trout Speed"). Positions are
+    /// now taken from where the labels actually are on screen, which holds for any anchor setup and
+    /// any screen shape. Runs again whenever the page opens, after the canvas has laid out.
+    /// </remarks>
     private void ApplyScoreDebugExactRects()
     {
-        SetRect(troutSpeedInput != null ? troutSpeedInput.transform as RectTransform : null, TroutSpeedInputPosition, TroutSpeedInputSize);
-
-        TextMeshProUGUI depletionLabel = ScoreUI != null
-            ? ScoreUI.GetComponentsInChildren<TextMeshProUGUI>(true).FirstOrDefault(label => label.name == SceneObjectNames.DepletionLabel)
-            : null;
-        SetRect(depletionLabel != null ? depletionLabel.transform as RectTransform : null, DepletionLabelPosition, DepletionLabelSize);
-    }
-
-    private static void SetRect(RectTransform rectTransform, Vector2 anchoredPosition, Vector2 sizeDelta)
-    {
-        if (rectTransform == null)
+        if (ScoreUI == null)
         {
             return;
         }
 
-        rectTransform.anchoredPosition = anchoredPosition;
-        rectTransform.sizeDelta = sizeDelta;
+        Canvas.ForceUpdateCanvases();
+        TextMeshProUGUI[] labels = ScoreUI.GetComponentsInChildren<TextMeshProUGUI>(true);
+        TextMeshProUGUI troutLabel = labels.FirstOrDefault(label => NormalizeInputName(label.text) == "Trout Speed");
+        TextMeshProUGUI goldenLabel = labels.FirstOrDefault(label => NormalizeInputName(label.text) == "Golden Fish Speed");
+        TextMeshProUGUI bassLabel = labels.FirstOrDefault(label => NormalizeInputName(label.text) == "Bass Speed");
+        TextMeshProUGUI depletionLabel = labels.FirstOrDefault(label => label.name == SceneObjectNames.DepletionLabel);
+
+        RectTransform goldenInput = goldenFishSpeedInput != null ? goldenFishSpeedInput.transform as RectTransform : null;
+
+        // Trout box: under its label, on the golden fish speed box's row, same size as that box.
+        RectTransform troutInput = troutSpeedInput != null ? troutSpeedInput.transform as RectTransform : null;
+        if (troutInput != null && goldenInput != null && troutLabel != null)
+        {
+            troutInput.sizeDelta = goldenInput.sizeDelta;
+            Vector3 golden = WorldCenter(goldenInput);
+            MoveCenterTo(troutInput, new Vector3(WorldCenter(troutLabel.rectTransform).x, golden.y, 0f));
+        }
+
+        // Depletion box (on the golden fish bonus row) gets its label on the label row above it.
+        RectTransform depletionInput = hungerDepletionRateInput != null ? hungerDepletionRateInput.transform as RectTransform : null;
+        if (depletionLabel != null && depletionInput != null)
+        {
+            depletionLabel.text = "Hunger\nDepletion Rate";
+            depletionLabel.alignment = TextAlignmentOptions.Center;
+            depletionLabel.textWrappingMode = TextWrappingModes.NoWrap;
+            if (troutLabel != null)
+            {
+                depletionLabel.fontSize = troutLabel.fontSize * 0.8f;
+                depletionLabel.color = troutLabel.color;
+            }
+
+            // Sit the label's text just above the box (it is two lines, so centring it on the
+            // one-line labels' row would overlap the box).
+            Vector3[] boxCorners = new Vector3[4];
+            depletionInput.GetWorldCorners(boxCorners);
+            float boxTop = boxCorners[1].y;
+            float textHeight = depletionLabel.preferredHeight * depletionLabel.rectTransform.lossyScale.y;
+            float gap = (boxCorners[1].y - boxCorners[0].y) * 0.15f;
+            MoveCenterTo(depletionLabel.rectTransform,
+                new Vector3(WorldCenter(depletionInput).x, boxTop + gap + textHeight * 0.5f, 0f));
+        }
+
+        // Page 2: the bass label sat below its box; put it level with it.
+        RectTransform bassInput = bassSpeedInput != null ? bassSpeedInput.transform as RectTransform : null;
+        if (bassLabel != null && bassInput != null)
+        {
+            Vector3 label = WorldCenter(bassLabel.rectTransform);
+            MoveCenterTo(bassLabel.rectTransform, new Vector3(label.x, WorldCenter(bassInput).y, 0f));
+        }
+    }
+
+    private static Vector3 WorldCenter(RectTransform rectTransform)
+    {
+        Vector3[] corners = new Vector3[4];
+        rectTransform.GetWorldCorners(corners);
+        return (corners[0] + corners[2]) * 0.5f;
+    }
+
+    /// <summary>Moves a rect so its centre is at the given world x/y, keeping its depth.</summary>
+    private static void MoveCenterTo(RectTransform rectTransform, Vector3 worldCenter)
+    {
+        Vector3 current = WorldCenter(rectTransform);
+        Vector3 delta = new Vector3(worldCenter.x - current.x, worldCenter.y - current.y, 0f);
+        rectTransform.position += delta;
     }
 
     private static TMP_InputField FindInput(IEnumerable<TMP_InputField> inputs, string targetName)

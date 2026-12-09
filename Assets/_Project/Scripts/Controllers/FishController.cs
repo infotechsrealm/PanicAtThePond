@@ -17,7 +17,7 @@ namespace PanicAtThePond.Controllers
 public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCallback
 {
     public static FishController Instance;  
-    private const string StarvationGameOverMessage = "You all Starve!";
+    private const string StarvationGameOverMessage = "All of You Starved!";
     private const string FishermanWinGameOverMessage = "Fisherman Win!";
 
     [SerializeField] private PhotonTransformViewClassic photonTransformViewClassic;
@@ -60,6 +60,8 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
     public bool isDead = false;
    internal bool isFisherMan= false;
     private Rigidbody2D rb;
+    private SpriteRenderer bodyRenderer;
+    private BodyExtents bodyExtents;
 
     [SerializeField] private NetworkIdentity mirrorIdentity;
 
@@ -74,6 +76,7 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
         }
         RefreshOriginalScaleFromTransform();
         rb = GetComponent<Rigidbody2D>();
+        bodyRenderer = GetComponent<SpriteRenderer>();
     }
 
     public void RefreshOriginalScaleFromTransform()
@@ -284,10 +287,15 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
         else if (moveX > 0)
             transform.localScale = new Vector3(-originalScaleX, originalScaleY, originalScaleZ);
 
-        // Clamp position
+        // Clamp position: on the pond map, the whole visible water (surface to sand, screen edge
+        // to screen edge); elsewhere the serialized box.
         Vector3 clampedPos = transform.position;
-        clampedPos.x = Mathf.Clamp(clampedPos.x, minBounds.x, maxBounds.x);
-        clampedPos.y = Mathf.Clamp(clampedPos.y, minBounds.y, maxBounds.y);
+        bodyExtents.Update(bodyRenderer);
+        if (!PondWaterArea.TryClamp(ref clampedPos, bodyExtents.HalfWidth, bodyExtents.Above, bodyExtents.Below))
+        {
+            clampedPos.x = Mathf.Clamp(clampedPos.x, minBounds.x, maxBounds.x);
+            clampedPos.y = Mathf.Clamp(clampedPos.y, minBounds.y, maxBounds.y);
+        }
         transform.position = clampedPos;
 
         // Check hunger
@@ -357,6 +365,11 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
         }
 
         float targetY = maxBounds.y; // Surface
+        if (PondWaterArea.TryGetFrame(out _, out _, out float pondSurface))
+        {
+            bodyExtents.Update(bodyRenderer);
+            targetY = pondSurface - bodyExtents.Above;
+        }
         HungerSystem.Instance.canDecrease = false;
 
         while (transform.position.y < targetY)

@@ -1,696 +1,349 @@
-using Mirror;
 using Photon.Pun;
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
-using System.Linq;
 
 using PanicAtThePond.Managers;
 using PanicAtThePond.Gameplay;
-using PanicAtThePond.UI;
-using PanicAtThePond.Shop;
-using PanicAtThePond.Data;
-using PanicAtThePond.Utilities;
 
 namespace PanicAtThePond.Controllers
 {
+/// <summary>
+/// The golden fish: swims around calmly until a player's fish comes close, then flees.
+/// Only the owner (Photon) or the Mirror host runs it; everyone else sees the synced transform.
+/// </summary>
+/// <remarks>
+/// <para><b>Why it was rewritten (client report, Dec 8).</b> The old AI recomputed an escape
+/// target every frame. Near a wall that target alternated between "straight at the wall" (clamped
+/// into the corner) and a "safest sector" across the pond, so the direction reversed every frame and
+/// the fish stood in place flipping left-right — visible in the client's recording. Its danger
+/// radius (11 units on a 16-unit pond) also meant it was never calm.</para>
+///
+/// <para><b>How it moves now.</b> Velocity is steered toward a desired velocity with a capped
+/// acceleration, so it physically cannot reverse in one frame. Calm: it picks a point in the water,
+/// swims there slowly, sometimes pauses, picks another. Fleeing: away from nearby fish, pushed
+/// back from walls, and when cornered it slides along the wall in one committed direction instead
+/// of dithering. It faces the way it is actually moving, with a short hold between turns.</para>
+/// </remarks>
 public class GoldenFishAI : MonoBehaviourPunCallbacks
 {
-    [Header("Movement Settings")]
-    public float minSpeed = 8.0f;  // 🔼 EXTREMELY fast base speed (increased from 5)
-    public float maxSpeed = 12.0f;   // 🔼 EXTREMELY fast max speed (increased from 7)
-    public float speedSmooth = 0.1f; // Snappier speed transitions (decreased from 0.15)
+    [Header("Speeds (multiples of the Golden Fish Speed setting, default 3)")]
+    [SerializeField] private float calmSpeedFactor = 0.45f;
+    [SerializeField] private float fleeSpeedFactor = 1.8f;
+    [Tooltip("Flee speed falls to this fraction over timeToFullFatigue, so he can be caught.")]
+    [SerializeField] private float fatiguedSpeedFraction = 0.55f;
+    [SerializeField] private float timeToFullFatigue = 120f;
 
-    [Header("Hard Escape Settings")]
-    public float avoidDistance = 11.0f; // 🔼 Detects players from much further away (increased from 7.5)
-    public float panicSpeedMultiplier = 4.0f; // 🔼 Burst speed multiplier (increased from 3.5)
-    public float maxEscapeSpeed = 20.0f;         // 🔼 Super fast escape cap (increased from 12.5)
-    public float minEscapeSpeed = 15.0f; // 🔼 High minimum escape speed (increased from 10)
+    [Header("Steering")]
+    [SerializeField] private float calmAcceleration = 3f;
+    [SerializeField] private float fleeAcceleration = 16f;
+    [Tooltip("A fish closer than this makes him flee.")]
+    [SerializeField] private float noticeRadius = 3.5f;
+    [Tooltip("He calms down once no fish has been within noticeRadius x 1.4 for this long.")]
+    [SerializeField] private float calmDownDelay = 2f;
+    [Tooltip("Walls closer than this push him back toward open water.")]
+    [SerializeField] private float wallMargin = 1.2f;
+    [SerializeField] private float minTimeBetweenTurns = 0.3f;
 
-    [Header("Movement Bounds")]
+    [Header("Calm wandering")]
+    [SerializeField] private Vector2 wanderLegSeconds = new Vector2(3f, 6f);
+    [SerializeField] private Vector2 pauseSeconds = new Vector2(0.4f, 1.4f);
+    [SerializeField, Range(0f, 1f)] private float pauseChance = 0.35f;
+
+    [Header("Bounds when the pond map is not showing")]
     public Vector2 minBounds = new Vector2(-8f, -4f);
     [SerializeField] private Vector2 maxBounds = new Vector2(8f, 0f);
-    public float boundaryMargin = 1.0f; // 🔼 Reduced margin so it doesn't trigger in center (was 2.5)
 
-    [SerializeField] private Transform[] sharks;
     public Animator animator;
 
-    Vector2 moveDirection;
-    float moveSpeed;
-    float currentSpeed;
+    private float baseSpeed = 3f;
+    private float spawnTime;
+    private float originalScaleX = 1f, originalScaleY = 1f;
 
-    float originalScaleX, originalScaleY;
+    private Vector2 velocity;
+    private bool fleeing;
+    private float lastThreatTime = -999f;
 
-    bool reachedCenter = false;
-    Vector2 centerPos;
+    private Vector2 wanderTarget;
+    private float wanderLegEnds;
+    private float pauseEnds;
 
-    // HARD LOCK ESCAPE
-    bool escapeLocked = false;
-    Vector2 lockedEscapeTarget;
-    [SerializeField] private float targetReachDistance = 0.45f;
+    private int cornerSlideSign;
+    private float cornerSlideChosenAt;
 
-    // flip stability
-    float lastFlipX = 0f;
-    public float flipDeadZone = 0.3f; // 🔥 Increased deadzone to prevent jitter at high speeds
+    private float facing = -1f; // -1 = facing left (the art's natural side)
+    private float lastTurnTime;
 
-    // Smooth movement variables to prevent jittering
-    Vector2 smoothDirection = Vector2.zero;
-    public float directionSmoothTime = 0.15f; // Smoother, less robotic turns (was 0.05)
-    Vector2 directionVelocity = Vector2.zero;
-    Vector2 smoothPushVelocity = Vector2.zero;
-    Vector2 pushVelocity = Vector2.zero; // Separate velocity ref for push smoothing
-    public float pushSmoothTime = 0.03f; // 🔼 EXTREMELY fast push reactions
-    
-    // Update sharks list periodically to track all players
-    float lastSharkUpdateTime = 0f;
-    public float sharkUpdateInterval = 0.05f; // 🔼 Update very frequently - tracks players extremely well
-    
-    // Unpredictable escape behavior
-    float lastEscapeDirectionChange = 0f;
-    public float escapeDirectionChangeInterval = 0.3f; // Less spasmodic escape changes (was 0.12)
-    Vector2 currentEscapeDirection = Vector2.zero;
-    
-    // Persistent alert system - goldfish stays alert for longer
-    float lastDangerTime = 0f;
-    public float alertDuration = 20.0f; // Stay alert for 20 seconds (increased from 15)
-    bool isAlert = false;
+    private SpriteRenderer bodyRenderer;
+    private BodyExtents bodyExtents;
 
-    // Fatigue system - goldfish gets tired over time
-    float spawnTime;
-    public float timeToFullFatigue = 120f; // 2 minutes to reach minimum speed
-    public float maxFatigueMultiplier = 0.4f; // Speed drops to 40% at full fatigue
+    private bool IsSimulating =>
+        GS.Instance != null && (GS.Instance.isLan ? GS.Instance.IsMirrorMasterClient : photonView.IsMine);
 
-    void Start()
+    private void Start()
     {
-        if (GS.Instance.isLan)
-        {
-            if (!GS.Instance.IsMirrorMasterClient) return;
-        }
-        else
-        {
-            if (!photonView.IsMine) return;
-        }
-
-        ApplyConfiguredGoldenFishSpeed();
-        originalScaleX = transform.localScale.x;
-        originalScaleY = transform.localScale.y;
-        spawnTime = Time.time; // Track when the fish spawned
-
-        // Initialize sharks list - will be updated dynamically in Update()
-        UpdateSharksList();
-
-        PickNewDirectionAndSpeed();
-        currentSpeed = moveSpeed;
-        smoothDirection = moveDirection;
-
-        centerPos = FindSafestSectorPosition();
-        StartCoroutine(RandomDirectionRoutine());
-    }
-    private void ApplyConfiguredGoldenFishSpeed()
-    {
-        if (GS.Instance == null || GS.Instance.scoreSystemSettings == null)
+        if (!IsSimulating)
         {
             return;
         }
 
-        float configuredSpeed = GS.Instance.scoreSystemSettings.GetGoldenFishSpeed();
-        minSpeed = configuredSpeed;
-        maxSpeed = configuredSpeed;
-        
-        // Scale escape speeds based on the base speed to maintain relative panic behavior
-        float originalBaseAvg = 10f; // Average of original min(8) and max(12)
-        float scaleFactor = configuredSpeed / originalBaseAvg;
-        
-        minEscapeSpeed *= scaleFactor;
-        maxEscapeSpeed *= scaleFactor;
+        if (GS.Instance.scoreSystemSettings != null)
+        {
+            baseSpeed = GS.Instance.scoreSystemSettings.GetGoldenFishSpeed();
+        }
+
+        originalScaleX = Mathf.Abs(transform.localScale.x);
+        originalScaleY = transform.localScale.y;
+        spawnTime = Time.time;
+        bodyRenderer = GetComponentInChildren<SpriteRenderer>();
+        PickWanderTarget();
     }
 
-    void Update()
+    private void Update()
     {
-        if (GS.Instance.isLan)
+        if (!IsSimulating)
         {
-            if (!GS.Instance.IsMirrorMasterClient) return;
-        }
-        else
-        {
-            if (!photonView.IsMine) return;
+            return;
         }
 
         if (animator != null)
+        {
             animator.SetBool("isMove", true);
-
-        // Calculate fatigue multiplier
-        float aliveTime = Time.time - spawnTime;
-        float fatigueProgress = Mathf.Clamp01(aliveTime / timeToFullFatigue);
-        // Multiplier goes from 1.0 down to maxFatigueMultiplier (e.g. 0.4)
-        float currentFatigueMultiplier = Mathf.Lerp(1.0f, maxFatigueMultiplier, fatigueProgress);
-
-        // ---------- UPDATE SHARKS LIST DYNAMICALLY ----------
-        // Update sharks list periodically to track all players (host and client)
-        if (Time.time - lastSharkUpdateTime >= sharkUpdateInterval)
-        {
-            UpdateSharksList();
-            lastSharkUpdateTime = Time.time;
         }
 
-        // ---------- DANGER CHECK & DIRECT FLEE DIRECTION ----------
-        bool danger = false;
-        Vector2 fleeDirection = Vector2.zero;
-        float closestDistance = float.MaxValue;
-        int nearbyPlayerCount = 0;
-        
-        // Check ALL players to find the closest one (even if outside avoidDistance)
-        foreach (Transform s in sharks)
-        {
-            if (s == null) continue;
-            float distance = Vector2.Distance(transform.position, s.position);
-            
-            // Track closest player distance for clearing escape lock
-            if (distance < closestDistance)
-                closestDistance = distance;
-            
-            // Effective avoid distance is reduced by fatigue
-            float currentAvoidDistance = avoidDistance * currentFatigueMultiplier;
+        float dt = Time.deltaTime;
+        Vector2 position = transform.position;
+        GetArea(position, out float left, out float right, out float top, out float bottom);
 
-            if (distance < currentAvoidDistance)
-            {
-                danger = true;
-                nearbyPlayerCount++;
-                
-                // Calculate direction AWAY from this player (flee direction)
-                Vector2 toPlayer = ((Vector2)s.position - (Vector2)transform.position);
-                if (toPlayer.magnitude > 0.01f)
-                {
-                    Vector2 awayFromPlayer = -toPlayer.normalized;
-                    // Weight by distance - closer players have stronger influence
-                    float weight = 1f / (distance + 0.1f);
-                    fleeDirection += awayFromPlayer * weight;
-                }
-            }
-        }
-        
-        // Normalize the combined flee direction - ensure it always points AWAY from players
-        if (nearbyPlayerCount > 0)
+        Vector2 threat = ThreatDirection(position, out bool threatNear, out bool threatAround);
+        if (threatNear)
         {
-            if (fleeDirection.magnitude > 0.01f)
+            fleeing = true;
+        }
+
+        if (threatAround)
+        {
+            lastThreatTime = Time.time;
+        }
+        else if (fleeing && Time.time - lastThreatTime > calmDownDelay)
+        {
+            fleeing = false;
+            PickWanderTarget();
+        }
+
+        float fatigue = Mathf.Lerp(1f, fatiguedSpeedFraction, Mathf.Clamp01((Time.time - spawnTime) / timeToFullFatigue));
+        Vector2 desired;
+        float acceleration;
+
+        if (fleeing)
+        {
+            Vector2 away;
+            if (threat.sqrMagnitude < 0.0001f)
             {
-                fleeDirection.Normalize();
+                // The chaser has dropped back but he hasn't calmed down yet: keep swimming the way
+                // he was going (a zero flee direction here used to freeze him in place).
+                Vector2 heading = velocity.sqrMagnitude > 0.01f ? velocity.normalized : new Vector2(-facing, 0f);
+                away = heading + WallPush(position, left, right, top, bottom);
             }
             else
             {
-                // Fallback: if somehow we have no valid direction, calculate away from closest player
-                Transform closestPlayer = null;
-                float minDist = float.MaxValue;
-                foreach (Transform s in sharks)
-                {
-                    if (s == null) continue;
-                    float d = Vector2.Distance(transform.position, s.position);
-                    if (d < minDist)
-                    {
-                        minDist = d;
-                        closestPlayer = s;
-                    }
-                }
-                if (closestPlayer != null)
-                {
-                    Vector2 toPlayer = ((Vector2)closestPlayer.position - (Vector2)transform.position);
-                    if (toPlayer.magnitude > 0.01f)
-                    {
-                        fleeDirection = -toPlayer.normalized; // AWAY from player
-                    }
-                }
+                away = threat + WallPush(position, left, right, top, bottom);
+                away = ResolveCorner(away, threat, position, left, right, top, bottom);
             }
-        }
 
-        // ---------- ESCAPE LOCK & PERSISTENT ALERT SYSTEM ----------
-        if (danger)
-        {
-            lastDangerTime = Time.time;
-            isAlert = true;
-            
-            // Add unpredictable direction changes during escape
-            if (Time.time - lastEscapeDirectionChange >= escapeDirectionChangeInterval)
+            if (away.sqrMagnitude < 0.0001f)
             {
-                // Occasionally add a random perpendicular component to make escape unpredictable
-                if (fleeDirection.magnitude > 0.01f)
-                {
-                    Vector2 perpendicular = new Vector2(-fleeDirection.y, fleeDirection.x);
-                    if (Random.value < 0.5f) perpendicular = -perpendicular; // Random left or right
-                    fleeDirection = (fleeDirection + perpendicular * Random.Range(0.3f, 0.7f)).normalized;
-                }
-                lastEscapeDirectionChange = Time.time;
+                away = new Vector2(-facing, 0f);
             }
-            
-            if (!escapeLocked)
-            {
-                // Calculate escape target that moves directly away from players
-                lockedEscapeTarget = GetDirectFleeTarget(fleeDirection, closestDistance);
-                escapeLocked = true;
-            }
-            else
-            {
-                // Update escape target while in danger to continuously move away (with unpredictability)
-                lockedEscapeTarget = GetDirectFleeTarget(fleeDirection, closestDistance);
-            }
+            desired = away.normalized * baseSpeed * fleeSpeedFactor * fatigue;
+            acceleration = fleeAcceleration;
         }
         else
         {
-            // Check if still in alert period (stays alert for longer even after danger passes)
-            float timeSinceLastDanger = Time.time - lastDangerTime;
-            if (timeSinceLastDanger < alertDuration)
-            {
-                // Still in alert period - maintain escape behavior
-                isAlert = true;
-                
-                // Even when not in immediate danger, if alert, still try to maintain distance
-                if (closestDistance < avoidDistance * 2.5f) // Extended alert range
-                {
-                    // Continue escaping even if technically "safe"
-                    if (!escapeLocked)
-                    {
-                        // Calculate escape direction away from closest player
-                        Transform closestPlayer = null;
-                        float minDist = float.MaxValue;
-                        foreach (Transform s in sharks)
-                        {
-                            if (s == null) continue;
-                            float d = Vector2.Distance(transform.position, s.position);
-                            if (d < minDist)
-                            {
-                                minDist = d;
-                                closestPlayer = s;
-                            }
-                        }
-                        if (closestPlayer != null)
-                        {
-                            Vector2 toPlayer = ((Vector2)closestPlayer.position - (Vector2)transform.position);
-                            if (toPlayer.magnitude > 0.01f)
-                            {
-                                Vector2 awayFromPlayer = -toPlayer.normalized;
-                                lockedEscapeTarget = GetDirectFleeTarget(awayFromPlayer, minDist);
-                                escapeLocked = true;
-                            }
-                        }
-                    }
-                    else
-                    {
-                        // Update escape target to continue moving away
-                        Transform closestPlayer = null;
-                        float minDist = float.MaxValue;
-                        foreach (Transform s in sharks)
-                        {
-                            if (s == null) continue;
-                            float d = Vector2.Distance(transform.position, s.position);
-                            if (d < minDist)
-                            {
-                                minDist = d;
-                                closestPlayer = s;
-                            }
-                        }
-                        if (closestPlayer != null)
-                        {
-                            Vector2 toPlayer = ((Vector2)closestPlayer.position - (Vector2)transform.position);
-                            if (toPlayer.magnitude > 0.01f)
-                            {
-                                Vector2 awayFromPlayer = -toPlayer.normalized;
-                                lockedEscapeTarget = GetDirectFleeTarget(awayFromPlayer, minDist);
-                            }
-                        }
-                    }
-                }
-            }
-            else
-            {
-                isAlert = false;
-            }
-            
-            // Only clear escape lock if we're VERY far from danger AND alert period has passed
-            if (closestDistance > avoidDistance * 4.5f && !isAlert) // 🔼 Requires EXTREMELY more distance AND no alert
-            {
-                escapeLocked = false;
-            }
+            desired = CalmVelocity(position, left, right, top, bottom);
+            acceleration = calmAcceleration;
         }
 
-        // ---------- TARGET ----------
-        Vector2 target;
-        if (escapeLocked)
-        {
-            // When escaping, use the locked escape target (calculated to move away from players)
-            target = lockedEscapeTarget;
-        }
-        else
-        {
-            target = !reachedCenter ? centerPos : (Vector2)transform.position + moveDirection;
-        }
+        velocity = Vector2.MoveTowards(velocity, desired, acceleration * dt);
 
-        // ---------- DIRECTION (SMOOTH INTERPOLATION) ----------
-        Vector2 targetDir = (target - (Vector2)transform.position);
-        if (targetDir.magnitude > 0.001f)
-            targetDir.Normalize();
+        Vector2 next = position + velocity * dt;
+        Vector2 clamped = new Vector2(Mathf.Clamp(next.x, left, right), Mathf.Clamp(next.y, bottom, top));
+        // Stop pushing into a wall; otherwise velocity piles up against it.
+        if (!Mathf.Approximately(clamped.x, next.x)) velocity.x = 0f;
+        if (!Mathf.Approximately(clamped.y, next.y)) velocity.y = 0f;
+        transform.position = new Vector3(clamped.x, clamped.y, transform.position.z);
 
-        // Smooth direction changes to prevent jittering
-        smoothDirection = Vector2.SmoothDamp(smoothDirection, targetDir, ref directionVelocity, directionSmoothTime);
-        
-        // Use smoothed direction for movement
-        Vector2 dir = smoothDirection;
-
-        // ---------- STABLE FLIP (NO JITTER) ----------
-        if (Mathf.Abs(dir.x) > flipDeadZone)
-        {
-            if (dir.x < 0 && lastFlipX >= 0)
-                transform.localScale = new Vector3(originalScaleX, originalScaleY, 1);
-            else if (dir.x > 0 && lastFlipX <= 0)
-                transform.localScale = new Vector3(-originalScaleX, originalScaleY, 1);
-
-            lastFlipX = dir.x;
-        }
-
-        // ---------- SPEED (SMOOTH & LIMITED) ----------
-        // Maintain high speed even when alert (not just when escape locked)
-        float currentPanicMultiplier = panicSpeedMultiplier * currentFatigueMultiplier;
-        float currentMaxEscape = maxEscapeSpeed * currentFatigueMultiplier;
-        float currentMinEscape = minEscapeSpeed * currentFatigueMultiplier;
-        
-        float currentTargetMoveSpeed = moveSpeed * currentFatigueMultiplier;
-
-        float targetSpeed = (escapeLocked || isAlert)
-            ? Mathf.Clamp(currentTargetMoveSpeed * currentPanicMultiplier, currentMinEscape, currentMaxEscape)
-            : currentTargetMoveSpeed;
-
-        currentSpeed = Mathf.Lerp(currentSpeed, targetSpeed, speedSmooth);
-
-        // ---------- MOVE ----------
-        Vector3 pos = transform.position + (Vector3)(dir * currentSpeed * Time.deltaTime);
-
-        // ---------- SMOOTH PUSH AWAY FROM PLAYERS (PREVENTS JITTERING) ----------
-        // Only apply push when very close - main escape is handled by direction logic above
-        Vector2 totalPush = Vector2.zero;
-        int pushCount = 0;
-        float pushThreshold = 4.0f; // 🔼 EXTREMELY large push threshold - reacts very early
-        
-        foreach (Transform s in sharks)
-        {
-            if (s == null) continue;
-            float d = Vector2.Distance(transform.position, s.position);
-            if (d < pushThreshold && d > 0.01f) // Avoid division by zero
-            {
-                // Direction AWAY from player (gold fish position - player position)
-                Vector2 pushDir = ((Vector2)transform.position - (Vector2)s.position).normalized;
-                // Scale push strength by distance (stronger when closer)
-                float pushStrength = (pushThreshold - d) / pushThreshold;
-                // 🔼 EXTREMELY strong push when very close to ensure maximum separation
-                totalPush += pushDir * pushStrength * 1.2f; // Much stronger push
-                pushCount++;
-            }
-        }
-        
-        // Smooth the push velocity to prevent jittering
-        if (pushCount > 0)
-        {
-            Vector2 averagePush = totalPush / pushCount;
-            smoothPushVelocity = Vector2.SmoothDamp(smoothPushVelocity, averagePush, ref pushVelocity, pushSmoothTime);
-            pos += (Vector3)smoothPushVelocity;
-        }
-        else
-        {
-            // Gradually reduce push velocity when no players are nearby
-            smoothPushVelocity = Vector2.Lerp(smoothPushVelocity, Vector2.zero, pushSmoothTime * 2f);
-            pos += (Vector3)smoothPushVelocity;
-        }
-
-        pos.x = Mathf.Clamp(pos.x, minBounds.x, maxBounds.x);
-        pos.y = Mathf.Clamp(pos.y, minBounds.y, maxBounds.y);
-        transform.position = pos;
-
-        // ---------- CENTER REACHED ----------
-        // Increased threshold prevents "vibrating" around target due to high speed overshooting
-        if (!escapeLocked && !reachedCenter &&
-            Vector2.Distance(transform.position, centerPos) < 1.0f) // 🔼 Much larger acceptance radius (was 0.15)
-        {
-            reachedCenter = true;
-            // Immediately pick a new direction when center reached to keep moving
-            PickNewDirectionAndSpeed();
-        }
-
-        // ---------- ESCAPE TARGET DONE ----------
-        // Only clear escape target if we've reached it AND we're not in alert mode
-        if (escapeLocked &&
-            Vector2.Distance(transform.position, lockedEscapeTarget) < targetReachDistance)
-        {
-            // Don't clear escape lock if still alert - immediately pick new escape target
-            if (isAlert)
-            {
-                // Find new escape target immediately
-                Transform closestPlayer = null;
-                float minDist = float.MaxValue;
-                foreach (Transform s in sharks)
-                {
-                    if (s == null) continue;
-                    float d = Vector2.Distance(transform.position, s.position);
-                    if (d < minDist)
-                    {
-                        minDist = d;
-                        closestPlayer = s;
-                    }
-                }
-                if (closestPlayer != null)
-                {
-                    Vector2 toPlayer = ((Vector2)closestPlayer.position - (Vector2)transform.position);
-                    if (toPlayer.magnitude > 0.01f)
-                    {
-                        Vector2 awayFromPlayer = -toPlayer.normalized;
-                        lockedEscapeTarget = GetDirectFleeTarget(awayFromPlayer, minDist);
-                    }
-                }
-            }
-            else
-            {
-                escapeLocked = false;
-            }
-        }
+        UpdateFacing();
     }
 
-    Vector2 GetDirectFleeTarget(Vector2 fleeDirection, float closestPlayerDistance)
+    // ------------------------------------------------------------------ behaviour
+
+    private Vector2 CalmVelocity(Vector2 position, float left, float right, float top, float bottom)
     {
-        // Calculate a target point that moves directly away from players
-        float fleeDistance = Mathf.Max(10f, avoidDistance * 3.0f); // 🔼 EXTREMELY longer flee distances
-        
-        // If we're very close to a player, flee more aggressively
-        if (closestPlayerDistance < avoidDistance * 0.6f)
+        if (Time.time < pauseEnds)
         {
-            fleeDistance = Mathf.Max(15f, avoidDistance * 4.5f); // 🔼 EXTREMELY longer flee when very close
-        }
-        
-        Vector2 targetPos = (Vector2)transform.position + fleeDirection * fleeDistance;
-        
-        // Ensure target is within bounds, but prioritize fleeing direction
-        targetPos.x = Mathf.Clamp(targetPos.x, minBounds.x, maxBounds.x);
-        targetPos.y = Mathf.Clamp(targetPos.y, minBounds.y, maxBounds.y);
-        
-        // If we'd hit a boundary, try to find a better angle
-        bool nearBoundary =
-            targetPos.x <= minBounds.x + boundaryMargin ||
-            targetPos.x >= maxBounds.x - boundaryMargin ||
-            targetPos.y <= minBounds.y + boundaryMargin ||
-            targetPos.y >= maxBounds.y - boundaryMargin;
-
-        if (nearBoundary)
-        {
-            // When near boundary, find the safest direction that still moves away from players
-            return FindSafestSectorPosition();
+            return Vector2.zero; // resting; acceleration eases him to a stop
         }
 
-        return targetPos;
+        Vector2 toTarget = wanderTarget - position;
+        bool arrived = toTarget.magnitude < 0.3f;
+        bool outside = wanderTarget.x < left || wanderTarget.x > right || wanderTarget.y < bottom || wanderTarget.y > top;
+        if (arrived || outside || Time.time > wanderLegEnds)
+        {
+            if (arrived && Random.value < pauseChance)
+            {
+                pauseEnds = Time.time + Random.Range(pauseSeconds.x, pauseSeconds.y);
+            }
+
+            PickWanderTarget();
+            return Vector2.zero;
+        }
+
+        float speed = baseSpeed * calmSpeedFactor;
+        // Ease in to the target instead of overshooting it.
+        float slow = Mathf.Clamp01(toTarget.magnitude / 1.2f);
+        return toTarget.normalized * speed * Mathf.Max(0.35f, slow);
     }
 
-    Vector2 GetSmartEscapeTarget()
+    private void PickWanderTarget()
     {
-        bool nearBoundary =
-            transform.position.x < minBounds.x + boundaryMargin ||
-            transform.position.x > maxBounds.x - boundaryMargin ||
-            transform.position.y < minBounds.y + boundaryMargin ||
-            transform.position.y > maxBounds.y - boundaryMargin;
-
-        if (nearBoundary)
+        Vector2 position = transform.position;
+        GetArea(position, out float left, out float right, out float top, out float bottom);
+        float inset = 0.5f;
+        for (int attempt = 0; attempt < 8; attempt++)
         {
-            return Vector2.Lerp(
-                transform.position,
-                (minBounds + maxBounds) * 0.5f,
-                0.6f
-            );
+            float x = Random.Range(left + inset, right - inset);
+            GetArea(new Vector2(x, position.y), out _, out _, out float t, out float b);
+            float y = Random.Range(Mathf.Min(b + inset, t), Mathf.Max(t - inset, b));
+            wanderTarget = new Vector2(x, y);
+            // Prefer legs long enough to look like swimming somewhere.
+            if ((wanderTarget - position).magnitude > 2f)
+            {
+                break;
+            }
         }
 
-        return FindSafestSectorPosition();
+        wanderLegEnds = Time.time + Random.Range(wanderLegSeconds.x, wanderLegSeconds.y);
     }
 
-    Vector2 FindSafestSectorPosition()
+    /// <summary>
+    /// Weighted direction away from nearby live fish. threatNear: one is inside noticeRadius.
+    /// threatAround: one is inside the wider calm-down radius.
+    /// </summary>
+    private Vector2 ThreatDirection(Vector2 position, out bool threatNear, out bool threatAround)
     {
-        int sectors = 16; // Increased sectors for better precision
-        float radius = Mathf.Min(
-            maxBounds.x - minBounds.x,
-            maxBounds.y - minBounds.y
-        ) * 0.5f;
-
-        Vector2 origin = transform.position;
-        Vector2 bestPos = origin;
-        float bestScore = -99999f;
-        bool foundSafe = false;
-
-        // Fallbacks for when all sectors are "blocked" (player is within 8 units)
-        Vector2 bestBlockedPos = origin;
-        float bestBlockedScore = -99999f;
-
-        for (int i = 0; i < sectors; i++)
+        threatNear = false;
+        threatAround = false;
+        Vector2 away = Vector2.zero;
+        GameManager gm = GameManager.Instance;
+        if (gm == null || gm.allFishes == null)
         {
-            float angle = (360f / sectors) * i * Mathf.Deg2Rad;
-            Vector2 dir = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
-
-            Vector2 candidate = origin + dir * radius;
-            candidate.x = Mathf.Clamp(candidate.x, minBounds.x, maxBounds.x);
-            candidate.y = Mathf.Clamp(candidate.y, minBounds.y, maxBounds.y);
-
-            float score = 0f;
-            bool blocked = false;
-
-            // Check distance to all sharks
-            foreach (Transform s in sharks)
-            {
-                if (s == null) continue;
-                float d = Vector2.Distance(candidate, s.position);
-                
-                // Block if very close, but still calculate score
-                if (d < 8.0f) 
-                {
-                    blocked = true;
-                }
-                
-                // Score favors distance from sharks
-                // Add weighted score: closer sharks have much more impact
-                score += d + (100f / (d + 0.1f)) * -1.0f; 
-            }
-
-            // --- 🔼 CORNER/WALL AVOIDANCE PENALTY ---
-            // Calculate how close this candidate position is to any wall
-            float distToEdgeX = Mathf.Min(Mathf.Abs(candidate.x - minBounds.x), Mathf.Abs(candidate.x - maxBounds.x));
-            float distToEdgeY = Mathf.Min(Mathf.Abs(candidate.y - minBounds.y), Mathf.Abs(candidate.y - maxBounds.y));
-            float distToEdge = Mathf.Min(distToEdgeX, distToEdgeY);
-
-            // Apply penalty if near edge
-            // penalize "corner" spots where both X and Y are close to edge
-            if (distToEdge < 1.0f) // Reduced threshold (was 1.5)
-            {
-                score -= 200f; // Reduced soft penalty (was 500)
-            }
-            if (distToEdge < 0.5f) // Reduced threshold (was 0.8)
-            {
-                score -= 1000f; // Penalty for being right against the wall (was 2000)
-                blocked = true; // Treats wall hugging as "blocked" unless absolutely necessary
-            }
-
-            // Also penalize if the direction is pointing TOWARDS the nearest wall when we are already in the margin
-            Vector2 currentPos = transform.position;
-            bool currentlyNearWall = 
-                currentPos.x < minBounds.x + boundaryMargin || currentPos.x > maxBounds.x - boundaryMargin ||
-                currentPos.y < minBounds.y + boundaryMargin || currentPos.y > maxBounds.y - boundaryMargin;
-            
-            if (currentlyNearWall)
-            {
-                // If we are near a wall, encourage moving towards center
-                // Simple dot product check: does this direction point towards center?
-                Vector2 toCenter = (Vector2.zero - currentPos).normalized; // Assuming 0,0 is roughly center, or use (min+max)/2
-                Vector2 centerPoint = (minBounds + maxBounds) * 0.5f;
-                toCenter = (centerPoint - currentPos).normalized;
-                
-                float dot = Vector2.Dot(dir, toCenter);
-                if (dot > 0)
-                {
-                    score += dot * 200f; // Bonus for moving towards center
-                }
-                else
-                {
-                    score -= 500f; // Penalty for moving further outward
-                }
-            }
-
-            if (!blocked)
-            {
-                if (score > bestScore)
-                {
-                    bestScore = score;
-                    bestPos = candidate;
-                    foundSafe = true;
-                }
-            }
-            else
-            {
-                // Track the "least bad" option among blocked sectors
-                if (score > bestBlockedScore)
-                {
-                    bestBlockedScore = score;
-                    bestBlockedPos = candidate;
-                }
-            }
+            return away;
         }
 
-        // If we found a safe unblocked spot, use it
-        if (foundSafe)
+        float aroundRadius = noticeRadius * 1.4f;
+        foreach (FishController fish in gm.allFishes)
         {
-            return bestPos;
+            if (fish == null || fish.isDead || !fish.gameObject.activeInHierarchy)
+            {
+                continue;
+            }
+
+            Vector2 offset = position - (Vector2)fish.transform.position;
+            float distance = offset.magnitude;
+            if (distance > aroundRadius)
+            {
+                continue;
+            }
+
+            threatAround = true;
+            threatNear |= distance < noticeRadius;
+            Vector2 direction = distance > 0.01f ? offset / distance : Random.insideUnitCircle.normalized;
+            away += direction * (1f - distance / aroundRadius) * 2f;
         }
 
-        // Otherwise, use the best blocked spot (furthest from sharks among the blocked ones)
-        if (bestBlockedPos != origin)
-        {
-             return bestBlockedPos;
-        }
-
-        // Absolute fail-safe: if stuck at origin, pick a random valid point in bounds
-        // This prevents the fish from completely freezing
-        Vector2 randomFallback = new Vector2(
-            Random.Range(minBounds.x, maxBounds.x),
-            Random.Range(minBounds.y, maxBounds.y)
-        );
-        return randomFallback;
+        return away;
     }
 
-    IEnumerator RandomDirectionRoutine()
+    private Vector2 WallPush(Vector2 p, float left, float right, float top, float bottom)
     {
-        while (true)
-        {
-            yield return new WaitForSeconds(Random.Range(1.5f, 3.0f)); // 🔼 Longer, smoother movement arcs (was 0.3-0.7)
-            // Even when escape locked or alert, occasionally change direction to be unpredictable
-            if (!escapeLocked || (isAlert && Random.value < 0.4f)) // 40% chance to change direction even when alert
-                PickNewDirectionAndSpeed();
-        }
+        Vector2 push = Vector2.zero;
+        push.x += Mathf.Clamp01(1f - (p.x - left) / wallMargin);
+        push.x -= Mathf.Clamp01(1f - (right - p.x) / wallMargin);
+        push.y += Mathf.Clamp01(1f - (p.y - bottom) / wallMargin);
+        push.y -= Mathf.Clamp01(1f - (top - p.y) / wallMargin);
+        return push * 1.5f;
     }
 
-    void PickNewDirectionAndSpeed()
+    /// <summary>
+    /// When fleeing straight into a wall, slide along it instead. The slide direction is chosen
+    /// once per cornering and kept for a while, so it can't dither between the two ways out.
+    /// </summary>
+    private Vector2 ResolveCorner(Vector2 desired, Vector2 threat, Vector2 p, float left, float right, float top, float bottom)
     {
-        // More erratic movement patterns - harder to predict
-        moveDirection = new Vector2(
-            Random.Range(-1f, 1f),
-            Random.Range(-0.8f, 0.8f) // More vertical movement variation
-        ).normalized;
-
-        moveSpeed = Random.Range(minSpeed, maxSpeed);
-        
-        // Occasionally add sudden speed bursts
-        if (Random.value < 0.3f) // 30% chance
+        bool nearX = p.x - left < wallMargin * 0.5f || right - p.x < wallMargin * 0.5f;
+        bool nearY = p.y - bottom < wallMargin * 0.5f || top - p.y < wallMargin * 0.5f;
+        bool blocked = desired.sqrMagnitude < 0.04f || ((nearX || nearY) && threat.sqrMagnitude > 0.01f);
+        if (!blocked)
         {
-            moveSpeed *= 1.4f; // Sudden speed boost
+            return desired.sqrMagnitude < 0.0001f ? -velocity : desired;
         }
+
+        Vector2 wallNormal = new Vector2(
+            p.x - left < wallMargin ? 1f : (right - p.x < wallMargin ? -1f : 0f),
+            p.y - bottom < wallMargin ? 1f : (top - p.y < wallMargin ? -1f : 0f));
+        if (wallNormal == Vector2.zero)
+        {
+            wallNormal = -threat.normalized;
+        }
+
+        Vector2 tangent = new Vector2(-wallNormal.y, wallNormal.x).normalized;
+        if (cornerSlideSign == 0 || Time.time - cornerSlideChosenAt > 1.5f)
+        {
+            // Slide the way that leads away from the threat.
+            cornerSlideSign = Vector2.Dot(tangent, threat) >= 0f ? 1 : -1;
+            cornerSlideChosenAt = Time.time;
+        }
+
+        return tangent * cornerSlideSign + wallNormal.normalized * 0.5f + threat * 0.25f;
     }
 
-    // Update sharks list from GameManager to track all players (host and client)
-    void UpdateSharksList()
+    private void UpdateFacing()
     {
-        if (GameManager.Instance != null && GameManager.Instance.allFishes != null)
+        if (Mathf.Abs(velocity.x) < 0.15f || Time.time - lastTurnTime < minTimeBetweenTurns)
         {
-            sharks = GameManager.Instance.allFishes
-                .Where(f => f != null && f.transform != null) // Filter out null references
-                .Select(f => f.transform)
-                .ToArray();
+            return;
         }
+
+        float wanted = Mathf.Sign(velocity.x);
+        if (wanted == facing)
+        {
+            return;
+        }
+
+        facing = wanted;
+        lastTurnTime = Time.time;
+        // The art faces left at positive scale.
+        transform.localScale = new Vector3(facing < 0f ? originalScaleX : -originalScaleX, originalScaleY, 1f);
+    }
+
+    // ------------------------------------------------------------------ area
+
+    /// <summary>Where his position may go: the pond's water (body kept inside), or the old box.</summary>
+    private void GetArea(Vector2 at, out float left, out float right, out float top, out float bottom)
+    {
+        bodyExtents.Update(bodyRenderer);
+        if (PondWaterArea.TryGetFrame(out float l, out float r, out float surface))
+        {
+            left = l + bodyExtents.HalfWidth;
+            right = r - bodyExtents.HalfWidth;
+            top = surface - bodyExtents.Above;
+            bottom = Mathf.Min(PondWaterArea.SandTopAt(at.x) + bodyExtents.Below, top);
+            return;
+        }
+
+        left = minBounds.x;
+        right = maxBounds.x;
+        top = maxBounds.y;
+        bottom = minBounds.y;
     }
 }
 

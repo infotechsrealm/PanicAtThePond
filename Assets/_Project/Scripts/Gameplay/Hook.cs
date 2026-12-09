@@ -182,7 +182,7 @@ public class Hook : MonoBehaviourPunCallbacks
             Transform worm = wormView.transform;
             worm.SetParent(wormParent.transform, false);
             worm.localPosition = Vector3.zero;
-            worm.localScale = Vector3.one;
+            worm.localScale = Vector3.one * WormSpawner.WormScale;
             hasWorm = true;
         }
     }

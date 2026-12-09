@@ -2040,3 +2040,36 @@ the Play-scene controls rig rendered at runtime (the identical Dash copy was che
 TESTED: wardrobes, Sal-T shop, bottom-right preview (hair, none for fish and fisherman) and the Dressing
 Room in/out dropdown flow in play mode with screenshots; settings at 5 aspects; two-player match 2/2
 PASS on the pond background. NOT TESTED: the hints panel screen itself; fisherman hats in a live match.
+
+## 30. Client feedback Dec 7-8 (2026-12-09)
+- **Fish fishing hat:** `Resources/FishHatsInGame/FisherMan_Hat_-Default_-_Fishing_Hat.png` was the old 26x12 px
+  hat; now the new art (128 px, drawn box 111x55) at PPU 426.9 with its pivot on the drawn centre, so it keeps the old
+  world width and seat. The shop's fish display draws the same sprite.
+- **Trout looked like bass online (bug):** `FishController_Mirror.Start` runs on every fish prefab; in Photon games
+  `isLocalPlayer` is false, so it applied the SyncVar's default species (0) to every fish. Returns unless `GS.isLan`.
+- **Debug Mode page:** the trout box (and the depletion label) were copies placed with fixed anchoredPositions that
+  don't match their template's anchors, so the trout box was off the page. `HostLobby.ApplyScoreDebugExactRects`
+  now places them from the labels' world positions on every open. Page 2's Bass Speed label is level with its box.
+- **Hunger worm rate:** `HungerSystem.AddHunger(a)` added a% of the CURRENT hunger (almost nothing when starving);
+  now a/100 of the full bar. The +75 on escaping the hook is therefore 75/100 too, as designed.
+- **Swim area:** `Gameplay/PondWaterArea` derives the water from the pond background rect (cover-fit): surface =
+  art row 260, sand = a measured 41-point profile, sides = camera edges. Fish and the golden fish clamp their drawn
+  body (sprite tight-mesh extents, `BodyExtents`) inside it; starving fish float to the real surface.
+- **Golden fish AI rewritten:** calm wandering (0.45x speed, pauses) until a fish is within 3.5; flee at 1.8x with
+  capped acceleration, wall push and a committed slide direction in corners; turns at most every 0.3 s. The old
+  AI re-targeted every frame and dithered between two targets near walls (the left-right "stuck" bug).
+- **Worms half size:** Worm/HookWorm prefabs at 0.5; `WormSpawner.WormScale` is used where hook code re-parents.
+- **Game Over panel:** the panel itself was scaled 2.08 about the centre, pushing Play Again, the Close X and
+  "Waiting on host" off screen. Panel at 1, each child scaled instead; checked at 4:3 to 21:9.
+- **End of round:** a round ends once (`isRoundEnding`, `roundTransitionDone`). Online, only the master client
+  decides what follows (`SetRoundRPC`, `ShowMatchResultRPC`); before, whoever's score screen finished first reloaded
+  everyone and only its own counter advanced. Quick Cast + all starved in the golden fish round: "All of You
+  Starved!" panel, no score/winner/tiebreak. Deep Sea + starved: message 3 s, scores, next round. A tie for first
+  (Quick Cast after its round, Deep Sea only after round 5) plays the TiePreloderUI tiebreaker on every player.
+- Reset no longer `PhotonNetwork.Destroy`s other players' fish (logged network-remove errors every round).
+
+TESTED (two-player Photon matches + editor): Quick Cast starve / tie / winner; Deep Sea 5 rounds with round-1 tie
+continuing, rounds in sync, tiebreaker after round 5 on both; bass 2 / trout 6 speeds; trout visible as trout on
+both sides; fishing hat on bass and trout in game and in the shop; fisherman turtle/chef hats both sides; swim
+edges; golden fish calm + chase; worm and hook-worm size; hunger refill values; score page; panel at 5 aspects.
+NOT TESTED: LAN (Mirror) games.

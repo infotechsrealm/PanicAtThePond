@@ -256,7 +256,12 @@ public class GameManager : MonoBehaviourPunCallbacks
             mainBGImage.enabled = !usePond;
         }
 
-        if (pondBackgroundLayers != null) pondBackgroundLayers.SetActive(usePond);
+        if (pondBackgroundLayers != null)
+        {
+            pondBackgroundLayers.SetActive(usePond);
+            // Fish and the golden fish read their swim area from this rect (surface, sand, sides).
+            PondWaterArea.SetBackground(pondBackgroundLayers.transform as RectTransform);
+        }
         if (pondSkyCoverLayers != null) pondSkyCoverLayers.SetActive(usePond);
         if (pondWaterCoverLayers != null) pondWaterCoverLayers.SetActive(usePond);
         if (legacyEnvironmentDecor != null)
@@ -719,87 +724,100 @@ public class GameManager : MonoBehaviourPunCallbacks
     {
         Debug.Log("Game Over: " + message);
 
-        bool isQuickSurvivalist = GS.Instance != null && GS.Instance.currentGameMode == 0;
-        bool isQuickQast = GS.Instance != null && GS.Instance.currentGameMode == 1;
-        bool isDeepSeaFishing = GS.Instance != null && GS.Instance.currentGameMode == 2;
-        bool isStarvationTie = (isQuickQast || isDeepSeaFishing)
-            && !goldWormEatByFish
+        int mode = GS.Instance != null ? GS.Instance.currentGameMode : 0;
+        bool isQuickSurvivalist = mode == 0;
+        bool isQuickCast = mode == 1;
+        bool isDeepSeaFishing = mode == 2;
+
+        // Every fish starved before anyone ate the golden fish: nobody won this round.
+        bool starvedInGoldenRound = !goldWormEatByFish
             && !string.IsNullOrEmpty(message)
             && message.Contains("Starve");
 
-        if (isStarvationTie && GS.Instance != null)
+        if (WormSpawner.Instance != null && WormSpawner.Instance.canSpawn)
         {
-            Debug.Log("Starvation tie detected. Score screen will complete before returning to Dash with tie preloader.");
-            GS.Instance.MarkTiePreloderForDash();
-
-            if (gameOverPanel != null) gameOverPanel.SetActive(false);
-            if (WinnerScreen != null) WinnerScreen.SetActive(false);
+            WormSpawner.Instance.canSpawn = false;
         }
 
-
-        if (isQuickSurvivalist)
+        // A round ends once. Every fish that starves reports it, so with two starving fish this
+        // ran twice: two score screens, two transitions, and Deep Sea Fishing skipped a round
+        // (2 -> 4 in a 5-round test). Reset with the round (ResetGameStateLocal / scene reload).
+        if ((isQuickCast || isDeepSeaFishing) && isRoundEnding)
         {
-                gameOverPanel.SetActive(true);
-                Debug.Log("isQuicSurvivalList ShowGameOver Runingggggg");
-
-                if (WormSpawner.Instance != null && WormSpawner.Instance.canSpawn)
-                {
-                    WormSpawner.Instance.canSpawn = false;
-                }
-            
-            else
-            {
-                Debug.Log("Gameover Panel is null");
-            }
-
-            if (gameOverText != null)
-            {
-                gameOverText.text = message;
-            }
-
-            // Update button visibility when game over panel is shown
-            if (GameOver.Instance != null)
-            {
-                GameOver.Instance.UpdateButtonVisibility();
-            }
+            return;
         }
-        if (isQuickQast)
-        {
-            Debug.Log("isQuickQast SurvivalList ShowGameOver Runingggggg");
 
-            if (WormSpawner.Instance != null && WormSpawner.Instance.canSpawn)
-            {
-                WormSpawner.Instance.canSpawn = false;
-            }
-            WinScreen.SetActive(true);
-            
-           // ScoreScreen.SetActive(true);
-            
+        if (isQuickCast || isDeepSeaFishing)
+        {
+            isRoundEnding = true;
+        }
+
+        // Quick Survivalist, and Quick Cast when everyone starved in the golden fish round: the
+        // game ends on the plain Game Over panel (message, Play Again / Lobby for the host,
+        // "Waiting on host" for everyone else). No score screen, no winner, no tiebreaker.
+        if (isQuickSurvivalist || (isQuickCast && starvedInGoldenRound))
+        {
+            ShowGameOverPanel(message, withHostButtons: true);
+            return;
+        }
+
+        if (isDeepSeaFishing && starvedInGoldenRound)
+        {
+            // Deep Sea Fishing keeps going: show the message, then the round's scores, then the
+            // next round (HandleEndOfRoundTransition). This used to send everyone to the lobby.
+            StartCoroutine(StarvedRoundThenScores(message));
+            return;
+        }
+
+        if (isQuickCast || isDeepSeaFishing)
+        {
+            if (WinScreen != null) WinScreen.SetActive(true);
+            if (isDeepSeaFishing && ScoreScreen != null) ScoreScreen.SetActive(false);
+
             CalculateEndOfRoundBonuses(message);
             ShowScoreScreenNow();
         }
-        if(isDeepSeaFishing){
-            Debug.Log("isQuickQast SurvivalList ShowGameOver Runingggggg");
+    }
 
-            if (WormSpawner.Instance != null && WormSpawner.Instance.canSpawn)
-            {
-                WormSpawner.Instance.canSpawn = false;
-            }
-            WinScreen.SetActive(true);
-            
-            if (ScoreScreen != null) ScoreScreen.SetActive(false);
-            
-            CalculateEndOfRoundBonuses(message);
-            ShowScoreScreenNow();
+    /// <summary>Seconds the "All of You Starved!" message shows before Deep Sea Fishing moves on.</summary>
+    private const float StarvedMessageSeconds = 3f;
+
+    private IEnumerator StarvedRoundThenScores(string message)
+    {
+        ShowGameOverPanel(message, withHostButtons: false);
+        yield return new WaitForSeconds(StarvedMessageSeconds);
+        if (gameOverPanel != null) gameOverPanel.SetActive(false);
+
+        CalculateEndOfRoundBonuses(message);
+        ShowScoreScreenNow();
+    }
+
+    private void ShowGameOverPanel(string message, bool withHostButtons)
+    {
+        if (gameOverPanel == null)
+        {
+            Debug.LogWarning("Game Over panel is not assigned");
+            return;
+        }
+
+        gameOverPanel.SetActive(true);
+        if (gameOverText != null)
+        {
+            gameOverText.text = message;
+        }
+
+        if (GameOver.Instance == null)
+        {
+            return;
+        }
+
+        if (withHostButtons)
+        {
+            GameOver.Instance.ShowWithButtons();
         }
         else
         {
-             // For Quick Cast and Deep Sea Fishing, we don't show the Game Over screen.
-             // But we should stop the worm spawner to finalize the round state.
-             if (WormSpawner.Instance != null && WormSpawner.Instance.canSpawn)
-             {
-                 WormSpawner.Instance.canSpawn = false;
-             }
+            GameOver.Instance.ShowMessageOnly();
         }
     }
 
@@ -898,65 +916,118 @@ public class GameManager : MonoBehaviourPunCallbacks
         }
     }
 
+    /// <summary>
+    /// Runs on each player when their score screen finishes. Decides what comes next: the next
+    /// Deep Sea Fishing round, the winner screen, or the tiebreaker.
+    /// </summary>
+    /// <remarks>
+    /// Online (Photon) only the master client decides, then tells everyone. It used to be decided
+    /// by whichever player's score screen finished first: that player reloaded the round for
+    /// everybody and only their own round counter went up, so the counters drifted apart (seen in
+    /// a 5-round test: the client was a round behind by round 4), and a player whose screen was
+    /// cut short by the reload never ran the tie check, so the tiebreaker showed on one side only.
+    /// LAN (Mirror) keeps the per-player behaviour it had.
+    /// </remarks>
+    private bool roundTransitionDone;
+
     public void HandleEndOfRoundTransition()
     {
         if (GS.Instance == null) return;
 
-        bool isTieReturn = (GS.Instance.currentGameMode == 1 || GS.Instance.currentGameMode == 2)
-            && IsStarvationTieReturnPending();
+        // Once per round, whatever triggered the score screen.
+        if (roundTransitionDone) return;
+        roundTransitionDone = true;
 
-        if (isTieReturn)
+        bool online = !GS.Instance.isLan && PhotonNetwork.InRoom;
+        if (online && !PhotonNetwork.IsMasterClient)
         {
-            GS.Instance.ReturnToLobbyWithPendingTiePreloder();
-            return;
+            return; // the master client decides for everyone
         }
-        
-        if (GS.Instance.currentGameMode == 1) // Quick Cast (1 round)
+
+        if (GS.Instance.currentGameMode == 2 && GS.Instance.currentRound < 5)
         {
-            DetermineWinnerAndShowWinnerScreen();
-        }
-        else if (GS.Instance.currentGameMode == 2) // Deep Sea Fishing (5 rounds)
-        {
-            if (GS.Instance.currentRound < 5)
+            int nextRound = GS.Instance.currentRound + 1;
+            if (online)
             {
-                GS.Instance.currentRound++;
-                // Resets round and reloads the Play scene
-                ProcessRestart(); 
+                photonView.RPC(nameof(SetRoundRPC), RpcTarget.All, nextRound);
             }
             else
             {
-                DetermineWinnerAndShowWinnerScreen();
+                GS.Instance.currentRound = nextRound;
+            }
+
+            ProcessRestart(); // reloads the Play scene for everyone
+            return;
+        }
+
+        if (GS.Instance.currentGameMode == 1 || GS.Instance.currentGameMode == 2)
+        {
+            DecideMatchResult(out bool tie, out string winnerName, out int winnerScore);
+            if (online)
+            {
+                photonView.RPC(nameof(ShowMatchResultRPC), RpcTarget.All, tie, winnerName, winnerScore);
+            }
+            else
+            {
+                ShowMatchResultRPC(tie, winnerName, winnerScore);
             }
         }
     }
 
-    public void DetermineWinnerAndShowWinnerScreen() 
+    [PunRPC]
+    private void SetRoundRPC(int round)
     {
-        string winnerName = "No One";
-        int highestScore = -1;
-        
-        foreach(var kvp in GS.Instance.playerScores)
+        if (GS.Instance != null) GS.Instance.currentRound = round;
+    }
+
+    /// <summary>
+    /// The highest score wins. Two or more players sharing the highest score is a tie. Quick Cast
+    /// checks this after its one round; Deep Sea Fishing only after round five.
+    /// </summary>
+    private void DecideMatchResult(out bool tie, out string winnerName, out int winnerScore)
+    {
+        winnerName = "No One";
+        winnerScore = -1;
+        int playersOnTop = 0;
+
+        foreach (var kvp in GS.Instance.playerScores)
         {
-            if(kvp.Value > highestScore)
+            if (kvp.Value > winnerScore)
             {
-                highestScore = kvp.Value;
+                winnerScore = kvp.Value;
                 winnerName = kvp.Key;
+                playersOnTop = 1;
+            }
+            else if (kvp.Value == winnerScore)
+            {
+                playersOnTop++;
             }
         }
-        
+
+        tie = playersOnTop > 1;
+    }
+
+    /// <summary>
+    /// Shows the match result on this player. A tie plays the tiebreaker scene ("A TIE... Mhmmm."
+    /// with the original golden fish) back in the lobby; otherwise the winner screen.
+    /// </summary>
+    [PunRPC]
+    private void ShowMatchResultRPC(bool tie, string winnerName, int winnerScore)
+    {
+        if (tie)
+        {
+            Debug.Log("Tie for first place. Playing the tiebreaker scene.");
+            // Every player shows the tiebreaker when Dash loads; the host does the loading.
+            GS.Instance.ReturnToLobbyWithPendingTiePreloder();
+            return;
+        }
+
         if (ScoreManager.Instance != null)
         {
-            ScoreManager.Instance.ShowWinnerScreen(winnerName, highestScore);
+            ScoreManager.Instance.ShowWinnerScreen(winnerName, winnerScore);
         }
-        
-        // Wait then go to Lobby (Removed automatic transition so Host can choose via WinnerScreen buttons)
-        // StartCoroutine(ReturnToLobbyDelayed());
     }
 
-    private bool IsStarvationTieReturnPending()
-    {
-        return GS.Instance != null && GS.Instance.ShouldShowTiePreloderOnDash;
-    }
     
     private IEnumerator ReturnToLobbyDelayed()
     {
@@ -1117,6 +1188,7 @@ public class GameManager : MonoBehaviourPunCallbacks
             Instance.goldWormEatByFish = false;
             Instance.fishermanWorms = 0;
             Instance.isRoundEnding = false;
+            Instance.roundTransitionDone = false;
 
             Debug.Log("✅ GameManager state reset");
         }
@@ -1205,8 +1277,11 @@ public class GameManager : MonoBehaviourPunCallbacks
                 if (fish != null && fish.gameObject != null)
                 {
                     PhotonView pv = fish.GetComponent<PhotonView>();
-                    // Only destroy if we own it or if it's null (already destroyed)
-                    if (pv != null && (pv.IsMine || PhotonNetwork.IsMasterClient))
+                    // Only our own: everyone runs this reset (ResetGameState_RPC), so each fish is
+                    // removed by its owner. The master client may not destroy another player's
+                    // object while that player is still in the room; trying logged "Failed to
+                    // 'network-remove' GameObject" errors on every round change.
+                    if (pv != null && pv.IsMine)
                     {
                         try
                         {

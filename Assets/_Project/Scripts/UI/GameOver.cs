@@ -101,8 +101,40 @@ public class GameOver : MonoBehaviourPunCallbacks
         UpdateButtonVisibility();
     }
 
+    /// <summary>
+    /// Shows the panel's message with no buttons and no "Waiting on host" — for a message the game
+    /// moves on from by itself (Deep Sea Fishing's "All of You Starved!" between rounds).
+    /// </summary>
+    public void ShowMessageOnly()
+    {
+        // Remembered, because the panel's own Start() runs UpdateButtonVisibility the first time it
+        // is shown and would otherwise flash the host's buttons for a frame.
+        messageOnly = true;
+        playAgainBtn.gameObject.SetActive(false);
+        lobbyButton.gameObject.SetActive(false);
+        if (waitingForHostText != null)
+        {
+            waitingForHostText.gameObject.SetActive(false);
+        }
+    }
+
+    private bool messageOnly;
+
+    /// <summary>Back to the normal end-of-game panel (buttons for the host).</summary>
+    public void ShowWithButtons()
+    {
+        messageOnly = false;
+        UpdateButtonVisibility();
+    }
+
     public void UpdateButtonVisibility()
     {
+        if (messageOnly)
+        {
+            ShowMessageOnly();
+            return;
+        }
+
         bool isHost = false;
 
         if (GS.Instance.isLan)

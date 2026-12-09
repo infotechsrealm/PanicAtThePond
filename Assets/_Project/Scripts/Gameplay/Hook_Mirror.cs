@@ -80,7 +80,7 @@ public class Hook_Mirror : NetworkBehaviour
             Transform worm = hook.wormInstance.transform;
             worm.SetParent(hook.wormParent, false);
             worm.localPosition = Vector3.zero;
-            worm.localScale = Vector3.one;
+            worm.localScale = Vector3.one * WormSpawner.WormScale;
             hook.hasWorm = true;
             WormSpawner.Instance.activeWorms.Add(hook.wormInstance);
         }
