@@ -110,6 +110,8 @@ public class GameOver : MonoBehaviourPunCallbacks
         // Remembered, because the panel's own Start() runs UpdateButtonVisibility the first time it
         // is shown and would otherwise flash the host's buttons for a frame.
         messageOnly = true;
+        // No way out of the match from a between-rounds message (the X leaves the room).
+        if (CloseButton != null) CloseButton.gameObject.SetActive(false);
         playAgainBtn.gameObject.SetActive(false);
         lobbyButton.gameObject.SetActive(false);
         if (waitingForHostText != null)
@@ -124,6 +126,7 @@ public class GameOver : MonoBehaviourPunCallbacks
     public void ShowWithButtons()
     {
         messageOnly = false;
+        if (CloseButton != null) CloseButton.gameObject.SetActive(true);
         UpdateButtonVisibility();
     }
 
@@ -192,6 +195,7 @@ public class GameOver : MonoBehaviourPunCallbacks
 
             if (NetworkServer.active)
             {
+                GS.Instance.ResetMatchProgress();
                 ResetGameState();
                 Debug.Log("Server is active - Loading Play scene");
                 NetworkManager.singleton.ServerChangeScene("Play");
@@ -220,8 +224,8 @@ public class GameOver : MonoBehaviourPunCallbacks
                     // Check if we still have Master Client authority
                     if (PhotonNetwork.IsMasterClient)
                     {
-                        // We have logic to restart directly
-                        GameManager.Instance.ProcessRestart();
+                        // A whole new match: round 1, scores cleared on everyone, then reload.
+                        GameManager.Instance.StartNewMatch();
                     }
                     else
                     {

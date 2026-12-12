@@ -510,6 +510,21 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
 
             }
 
+            if (other.gameObject.name.Contains(SceneObjectNames.GoldenFish)
+                && GameManager.Instance != null && GameManager.Instance.IsTiebreakerScene)
+            {
+                // Tiebreaker round: eating the golden fish wins the match outright.
+                animator.SetTrigger("isEat");
+                PlaySFX(fishEatWarmSound);
+                other.gameObject.transform.localScale = Vector3.zero;
+                other.gameObject.GetComponent<PolygonCollider2D>().enabled = false;
+                canMove = false;
+                rb.linearVelocity = Vector2.zero;
+                string winner = GS.Instance.isLan ? GS.Instance.nickName : PhotonNetwork.LocalPlayer.NickName;
+                GameManager.Instance.ClaimTiebreakerWin(winner);
+                return;
+            }
+
             if (other.gameObject.name.Contains(SceneObjectNames.GoldenFish))
             {
                 if (photonView.IsMine || mirrorIdentity.isLocalPlayer)

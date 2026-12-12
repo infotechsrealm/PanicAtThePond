@@ -1,3 +1,4 @@
+using System.IO;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -44,6 +45,30 @@ namespace PanicAtThePond.Editor
 
             AssetDatabase.SaveAssets();
             Debug.Log($"[BuildPreflight] Saved {saved} modified scene(s) and all assets before building.");
+        }
+
+        /// <summary>
+        /// Puts steam_appid.txt (the project root copy, App ID 4146130) next to a built exe.
+        /// </summary>
+        /// <remarks>
+        /// SteamManager calls RestartAppIfNecessary with the real App ID. Without this file, a build
+        /// started directly (a test player, or the client unzipping a build) is shut down and relaunched
+        /// through Steam -- which runs whatever version Steam has installed, not this one. With it,
+        /// the build runs and SteamAPI.Init uses the App ID when the Steam client is running. Steam
+        /// itself ignores the file, so it is harmless in a depot.
+        /// </remarks>
+        public static void CopySteamAppId(string exePath)
+        {
+            string source = Path.GetFullPath("steam_appid.txt");
+            string folder = Path.GetDirectoryName(Path.GetFullPath(exePath));
+            if (!File.Exists(source) || string.IsNullOrEmpty(folder) || !Directory.Exists(folder))
+            {
+                Debug.LogWarning($"[BuildPreflight] steam_appid.txt not copied (source exists={File.Exists(source)}, folder='{folder}')");
+                return;
+            }
+
+            File.Copy(source, Path.Combine(folder, "steam_appid.txt"), true);
+            Debug.Log($"[BuildPreflight] steam_appid.txt ({File.ReadAllText(source).Trim()}) copied to {folder}");
         }
     }
 }

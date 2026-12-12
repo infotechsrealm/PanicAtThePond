@@ -2073,3 +2073,36 @@ continuing, rounds in sync, tiebreaker after round 5 on both; bass 2 / trout 6 s
 both sides; fishing hat on bass and trout in game and in the shop; fisherman turtle/chef hats both sides; swim
 edges; golden fish calm + chase; worm and hook-worm size; hunger refill values; score page; panel at 5 aspects.
 NOT TESTED: LAN (Mirror) games.
+
+## 31. Client feedback Dec 11 + Steam (2026-12-12)
+- **Steam:** official App ID **4146130**. `SteamManager` calls `RestartAppIfNecessary(new AppId_t(4146130))`;
+  `steam_appid.txt` (project root) holds the ID and `BuildPreflight.CopySteamAppId` puts it next to every built exe
+  (ProjectBuilder + MultiplayerTestBuild). Steam reads that file from the WORKING DIRECTORY: a player started from
+  elsewhere without it is quit and relaunched through Steam (and the Steam client is started). Verified
+  "Steam Init = True", AppID 4146130. Achievement API names the game unlocks: EARTH_PRAISER, FISH_SLAYER, GULPER,
+  SOLO_ARTIST, SURVIVOR, WE_COME_IN_SWARMS, WHAT_A_SNACK (must exist in Steamworks).
+- **Wrong-key warning** (`GameManager.messageText`, "Status Text (Legacy)"): one centred line across the top
+  (anchors x 0.25-0.75), Bebas Neue, best fit 12-44, outline.
+- **Loading overlay** (Canvas_Play/PreloderUI): scale 2.08 -> 1 (it was drawn double size and off-centre).
+- **Hook/line:** Hook.jpg PPU 500 -> 625 (hook 0.8x); WormParent (-0.151,-0.565) puts the worm on the bend; the
+  line ends at the hook's eye (pivot) and starts at the drawn rod tip: `Data/FishermanRodTips` = measured tip pixel
+  for all 96 FM_Rods frames (rod body farthest from the hands, white swing arcs excluded), used when the drawn rod is
+  on the hook's side, else the old offsets. `hookPrefab` keeps `_assetId: 1401509750`.
+- **Score chests:** positions/scores carry over (GS.chestHeights/chestScores). Deep Sea: leader at band
+  round/5, others proportional; Quick Cast: leader at the top. Only `ScoreManager.ShowMatchWinner` pulls the
+  winner's chest off, then the winner screen. The PlayersScores HorizontalLayoutGroup is disabled once positions
+  are cached (it snapped chests back: the "repositioning" flicker). Score screen fades in 0.45 s; the starved
+  message cross-fades into it; the between-rounds message hides the X.
+- **Tiebreaker:** a tie for first at match end -> tie scene (TiePreloderUI, 4 s) -> Play reloads as a tiebreaker
+  round (GS.isTiebreakerRound, GameManager.IsTiebreakerScene fixed at Awake): only tied players spawn a fish,
+  others watch with a banner; no worms, no hunger, golden fish after 2 s; whoever eats it wins (TiebreakerWonRPC,
+  first claim wins) -> chests -> winner pulled off -> winner screen. Applies to Quick Cast and Deep Sea (after
+  round 5 only). LAN keeps the old tie-screen-to-lobby ending.
+- **Play Again** = `GameManager.StartNewMatch` (NewMatchRPC resets round/scores/chests on everyone). It used to keep
+  round 5 and the scores, so a new Deep Sea match ended after one round.
+
+TESTED (Photon, two players + Editor as third): Deep Sea bands over 5 rounds (0.4/0.6/0.8/1.0 and half for 50 vs
+100), carry-over, winner pull-off + winner screen, Play Again -> fresh 5 rounds; Quick Cast and Deep Sea ties ->
+tiebreaker -> winner on both sides; 3 players with 2 tied: third spectates; starve cross-fade frame by frame;
+warning text, loading overlay, hook/worm/line live; release build Steam init with 4146130. NOT TESTED: LAN.
+Network note: three runs on 2026-12-12 lost Photon (server timeout) mid-match; unrelated to these changes.

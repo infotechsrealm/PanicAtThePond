@@ -59,6 +59,10 @@ namespace PanicAtThePond.Editor
             {
                 BuildReport report = BuildPipeline.BuildPlayer(options);
                 BuildSummary summary = report.summary;
+                if (summary.result == BuildResult.Succeeded)
+                {
+                    BuildPreflight.CopySteamAppId(outputPath);
+                }
 
                 Debug.Log($"[ProjectBuilder] RESULT={summary.result}"
                     + $" errors={summary.totalErrors}"

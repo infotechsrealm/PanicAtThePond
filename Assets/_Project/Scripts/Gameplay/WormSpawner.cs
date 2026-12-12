@@ -59,8 +59,16 @@ public class WormSpawner : MonoBehaviourPunCallbacks
         {
             if (PhotonNetwork.IsMasterClient)
             {
-                LoadSpawnWorm();
-                Invoke(nameof(SpawnGoldWorm), Random.Range(5, 10));
+                if (GS.Instance.isTiebreakerRound)
+                {
+                    // Tiebreaker round: no worms, just the golden fish, almost at once.
+                    Invoke(nameof(SpawnGoldWorm), 2f);
+                }
+                else
+                {
+                    LoadSpawnWorm();
+                    Invoke(nameof(SpawnGoldWorm), Random.Range(5, 10));
+                }
             }
         }
         canSpawn = true;

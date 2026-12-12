@@ -101,8 +101,16 @@ public class GameManager : MonoBehaviourPunCallbacks
     private static readonly Vector3 LargeFishingBackgroundFishermanSpawnPosition = new Vector3(0f, 1.7f, 0f);
     private static readonly Vector3 FishingBackgroundFishermanScale = Vector3.one;
 
+    /// <summary>
+    /// This Play scene is the golden fish tiebreaker. Fixed when the scene loads: the flag on GS is
+    /// already set during the tie scene that precedes it, and a golden fish eaten in that old round
+    /// must not count as winning the tiebreaker.
+    /// </summary>
+    public bool IsTiebreakerScene { get; private set; }
+
     private void Awake()
     {
+        IsTiebreakerScene = GS.Instance != null && GS.Instance.isTiebreakerRound;
         Instance = this;
         AssignRandomBackground();
 
@@ -573,6 +581,14 @@ public class GameManager : MonoBehaviourPunCallbacks
         }
         else
         {
+            // Tiebreaker round: only the tied players have a fish; everyone else watches.
+            if (IsTiebreakerSpectator())
+            {
+                Debug.Log("Tiebreaker round: not one of the tied players, watching.");
+                ShowTiebreakerBanner();
+                return;
+            }
+
             // Photon: each client instantiates its OWN fish, so resolving the locally selected
             // prefab here is per-player already.
             GameObject selectedFishPrefab = ResolveSelectedFishPrefab();
@@ -589,7 +605,16 @@ public class GameManager : MonoBehaviourPunCallbacks
             ApplySelectedFishTransform(fish);
             fishes.Add(fish);
             Debug.Log("Fish Spawned: " + fishes.Count);
+            ShowTiebreakerBanner();
         }
+    }
+
+    private void ShowTiebreakerBanner()
+    {
+        if (!IsTiebreakerScene || messageText == null) return;
+        messageText.text = IsTiebreakerSpectator()
+            ? "Tiebreaker! Watch who catches the golden fish."
+            : "Tiebreaker! Catch the golden fish to win!";
     }
 
     private GameObject ResolveSelectedFishPrefab()
@@ -786,10 +811,13 @@ public class GameManager : MonoBehaviourPunCallbacks
     {
         ShowGameOverPanel(message, withHostButtons: false);
         yield return new WaitForSeconds(StarvedMessageSeconds);
-        if (gameOverPanel != null) gameOverPanel.SetActive(false);
 
+        // Cross-fade: the score screen fades in over the message, and only then does the message
+        // panel go. Switching one off and the other on in the same frame flickered (client, Dec 11).
         CalculateEndOfRoundBonuses(message);
         ShowScoreScreenNow();
+        yield return new WaitForSeconds(ScoreManager.FadeInSeconds);
+        if (gameOverPanel != null) gameOverPanel.SetActive(false);
     }
 
     private void ShowGameOverPanel(string message, bool withHostButtons)
@@ -1008,27 +1036,150 @@ public class GameManager : MonoBehaviourPunCallbacks
     }
 
     /// <summary>
-    /// Shows the match result on this player. A tie plays the tiebreaker scene ("A TIE... Mhmmm."
-    /// with the original golden fish) back in the lobby; otherwise the winner screen.
+    /// Shows the match result on this player: the winner's chest is pulled off the score screen,
+    /// then the winner screen. A tie for first starts the golden fish tiebreaker instead.
     /// </summary>
     [PunRPC]
     private void ShowMatchResultRPC(bool tie, string winnerName, int winnerScore)
     {
         if (tie)
         {
-            Debug.Log("Tie for first place. Playing the tiebreaker scene.");
-            // Every player shows the tiebreaker when Dash loads; the host does the loading.
-            GS.Instance.ReturnToLobbyWithPendingTiePreloder();
+            List<string> tied = new List<string>();
+            int top = winnerScore;
+            foreach (var kvp in GS.Instance.playerScores)
+            {
+                if (kvp.Value == top) tied.Add(kvp.Key);
+            }
+
+            BeginTiebreaker(tied.ToArray());
             return;
         }
 
         if (ScoreManager.Instance != null)
         {
-            ScoreManager.Instance.ShowWinnerScreen(winnerName, winnerScore);
+            ScoreManager.Instance.ShowMatchWinner(winnerName, winnerScore);
         }
     }
 
-    
+    // ------------------------------------------------------------------ tiebreaker
+
+    /// <summary>Seconds the "A TIE... Mhmmm." scene shows before the tiebreaker round loads.</summary>
+    public const float TieSceneSeconds = 4f;
+
+    /// <summary>
+    /// A tie for first after the last round (Quick Cast's only round, Deep Sea Fishing's fifth):
+    /// play the tie scene with the original golden fish art, then a golden fish round in which only
+    /// the tied players have a fish. Whoever eats the golden fish wins the match.
+    /// </summary>
+    /// <remarks>
+    /// This used to show the tie scene and send everyone back to the lobby with no winner (client,
+    /// Dec 11). LAN games keep that old ending: the tiebreaker round is built on Photon RPCs.
+    /// </remarks>
+    private void BeginTiebreaker(string[] tiedPlayers)
+    {
+        if (GS.Instance.isLan)
+        {
+            GS.Instance.ReturnToLobbyWithPendingTiePreloder();
+            return;
+        }
+
+        GS.Instance.isTiebreakerRound = true;
+        GS.Instance.tiebreakerPlayers.Clear();
+        GS.Instance.tiebreakerPlayers.AddRange(tiedPlayers);
+        Debug.Log($"Tiebreaker between: {string.Join(", ", tiedPlayers)}");
+        StartCoroutine(TieSceneThenTiebreakerRound());
+    }
+
+    private IEnumerator TieSceneThenTiebreakerRound()
+    {
+        GameObject tieScene = null;
+        Canvas canvas = ScoreManager.Instance != null ? ScoreManager.Instance.GetComponentInParent<Canvas>() : null;
+        if (canvas == null && gameOverPanel != null) canvas = gameOverPanel.GetComponentInParent<Canvas>();
+        if (GS.Instance.tiePreloder != null && canvas != null)
+        {
+            tieScene = Instantiate(GS.Instance.tiePreloder, canvas.rootCanvas.transform, false);
+            tieScene.transform.SetAsLastSibling();
+        }
+
+        yield return new WaitForSeconds(TieSceneSeconds);
+
+        // The master client reloads Play for everyone; the round number and scores stay as they are.
+        if (PhotonNetwork.InRoom && PhotonNetwork.IsMasterClient)
+        {
+            ProcessRestart();
+        }
+    }
+
+    /// <summary>True in the tiebreaker round for a player who is not in it (they watch).</summary>
+    public static bool IsTiebreakerSpectator()
+    {
+        if (GS.Instance == null || !GS.Instance.isTiebreakerRound) return false;
+        string me = GS.Instance.isLan ? GS.Instance.nickName : PhotonNetwork.LocalPlayer.NickName;
+        return !GS.Instance.tiebreakerPlayers.Contains(me);
+    }
+
+    private bool tiebreakerDecided;
+
+    /// <summary>The local player's fish ate the golden fish in the tiebreaker round.</summary>
+    public void ClaimTiebreakerWin(string playerName)
+    {
+        if (GS.Instance.isLan)
+        {
+            TiebreakerWonRPC(playerName);
+            return;
+        }
+
+        photonView.RPC(nameof(TiebreakerWonRPC), RpcTarget.All, playerName);
+    }
+
+    [PunRPC]
+    private void TiebreakerWonRPC(string winnerName)
+    {
+        // Two fish can reach the golden fish in the same instant: the first claim wins.
+        if (tiebreakerDecided) return;
+        tiebreakerDecided = true;
+
+        GS.Instance.isTiebreakerRound = false;
+        GS.Instance.tiebreakerPlayers.Clear();
+        if (messageText != null) messageText.text = " ";
+        if (WormSpawner.Instance != null) WormSpawner.Instance.StopSpawning();
+
+        int score = GS.Instance.playerScores.TryGetValue(winnerName, out int v) ? v : 0;
+        Debug.Log($"Tiebreaker won by {winnerName} ({score})");
+        if (ScoreManager.Instance != null)
+        {
+            ScoreManager.Instance.ShowMatchWinner(winnerName, score);
+        }
+    }
+
+    // ------------------------------------------------------------------ new match
+
+    /// <summary>
+    /// Play Again: a whole new match. Round 1, scores and chests cleared on every player, then the
+    /// Play scene reloads. (Play Again used to keep the round number and scores, so a new Deep Sea
+    /// Fishing match began at round 5 and ended after one round.)
+    /// </summary>
+    public void StartNewMatch()
+    {
+        if (!GS.Instance.isLan && PhotonNetwork.InRoom)
+        {
+            photonView.RPC(nameof(NewMatchRPC), RpcTarget.All);
+            PhotonNetwork.SendAllOutgoingCommands();
+        }
+        else
+        {
+            NewMatchRPC();
+        }
+
+        ProcessRestart();
+    }
+
+    [PunRPC]
+    private void NewMatchRPC()
+    {
+        GS.Instance.ResetMatchProgress();
+    }
+
     private IEnumerator ReturnToLobbyDelayed()
     {
          yield return new WaitForSeconds(5f);
@@ -1584,7 +1735,7 @@ public class GameManager : MonoBehaviourPunCallbacks
             {
                 Debug.Log("✅ Host authority restored! Proceeding with restart.");
                 isRestoringHost = false;
-                ProcessRestart();
+                StartNewMatch();
                 return;
             }
 

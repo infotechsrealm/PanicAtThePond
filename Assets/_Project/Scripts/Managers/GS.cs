@@ -80,6 +80,16 @@ public class GS : MonoBehaviour
     public int wormCoins = 0;
     public ScoreSystemSettings scoreSystemSettings = new ScoreSystemSettings();
 
+    [Header("Score chests / tiebreaker (one match)")]
+    // Where each player's treasure chest was left on the score screen (fraction of the chest's travel)
+    // and the score it showed, so the next round animates on from there instead of from the bottom.
+    public System.Collections.Generic.Dictionary<string, float> chestHeights = new System.Collections.Generic.Dictionary<string, float>();
+    public System.Collections.Generic.Dictionary<string, int> chestScores = new System.Collections.Generic.Dictionary<string, int>();
+    // A tie for first at the end of a match: the next Play scene is a golden fish tiebreaker in which
+    // only these players have a fish.
+    public bool isTiebreakerRound;
+    public System.Collections.Generic.List<string> tiebreakerPlayers = new System.Collections.Generic.List<string>();
+
     [Header("Achievement Tracking")]
     public int currentRoundWormsUsed = 0;
     public System.Collections.Generic.Dictionary<string, int> hooksEscaped = new System.Collections.Generic.Dictionary<string, int>();
@@ -153,10 +163,23 @@ public class GS : MonoBehaviour
         }
     }
 
-    public void ResetGameState()
+    /// <summary>
+    /// Starts a match from scratch: round 1, no scores, chests at the bottom, no tiebreaker.
+    /// Called on returning to the lobby and, through GameManager.NewMatchRPC, on Play Again.
+    /// </summary>
+    public void ResetMatchProgress()
     {
         currentRound = 1;
         playerScores.Clear();
+        chestHeights.Clear();
+        chestScores.Clear();
+        isTiebreakerRound = false;
+        tiebreakerPlayers.Clear();
+    }
+
+    public void ResetGameState()
+    {
+        ResetMatchProgress();
         currentRoundWormsUsed = 0;
         hooksEscaped.Clear();
         wormsEatenThisRound.Clear();

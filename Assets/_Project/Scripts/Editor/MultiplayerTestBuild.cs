@@ -114,6 +114,10 @@ namespace PanicAtThePond.Editor
             BuildReport report = BuildPipeline.BuildPlayer(options);
             BuildSummary summary = report.summary;
             bool ok = summary.result == BuildResult.Succeeded;
+            if (ok)
+            {
+                BuildPreflight.CopySteamAppId(options.locationPathName);
+            }
 
             Debug.Log($"[MultiplayerTestBuild] '{productName}' -> {directory}: {summary.result}"
                 + $" ({summary.totalSize / (1024 * 1024)} MB, {summary.totalTime.TotalSeconds:0} s,"

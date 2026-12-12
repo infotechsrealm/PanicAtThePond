@@ -96,7 +96,10 @@ public class SteamManager : MonoBehaviour {
 			// Once you get a Steam AppID assigned by Valve, you need to replace AppId_t.Invalid with it and
 			// remove steam_appid.txt from the game depot. eg: "(AppId_t)480" or "new AppId_t(480)".
 			// See the Valve documentation for more information: https://partner.steamgames.com/doc/sdk/api#initialization_and_shutdown
-			if (SteamAPI.RestartAppIfNecessary(AppId_t.Invalid)) {
+			// Panic at the Pond's official Steam App ID (4146130, from the client 2026-12-11). Builds also ship a
+			// steam_appid.txt with this ID next to the exe (ProjectBuilder / MultiplayerTestBuild copy it), so a
+			// build started directly, outside Steam, runs instead of being relaunched through Steam.
+			if (SteamAPI.RestartAppIfNecessary(new AppId_t(4146130))) {
 				Debug.Log("[Steamworks.NET] Shutting down because RestartAppIfNecessary returned true. Steam will restart the application.");
 
 				Application.Quit();

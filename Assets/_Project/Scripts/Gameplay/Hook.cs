@@ -448,9 +448,28 @@ public class Hook : MonoBehaviourPunCallbacks
         AttachWorm();
     }
     
+    private SpriteRenderer rodsLayer;
+
     private Vector3 GetRodTipPosition(Transform rod)
     {
         if (rod == null) return Vector3.zero;
+
+        // The v2 rig draws the rod in use on its FM_Rods layer, frame by frame. Start the line at
+        // that frame's measured tip so it stays on the tip through every animation; fall back to the
+        // old fixed offsets only when this rod isn't the one drawn (e.g. a second hook still out).
+        if (fishermanController != null)
+        {
+            if (rodsLayer == null)
+            {
+                Transform layer = fishermanController.transform.Find("FM_Rods");
+                rodsLayer = layer != null ? layer.GetComponent<SpriteRenderer>() : null;
+            }
+
+            if (FishermanRodTips.TryGetWorldTip(rodsLayer, rod == fishermanController.leftRod, out Vector3 drawnTip))
+            {
+                return drawnTip;
+            }
+        }
 
         Vector3 tipPos = rod.position;
 
@@ -478,10 +497,9 @@ public class Hook : MonoBehaviourPunCallbacks
 
     private Vector3 GetHookLineEndPosition()
     {
-        Vector3 hookPos = transform.position;
-        // Adding a slight offset to perfectly touch the hook endpoint, as seen in the prefab.
-        hookPos.y += 0.15f; 
-        return hookPos;
+        // The hook sprite's pivot is its eye, where the line ties on. (It used to end 0.15 above
+        // it, leaving a visible gap between the line and the hook.)
+        return transform.position;
     }
 
     private void DrawFishingLine(Vector3 rodLineStart, Vector3 hookPosition)

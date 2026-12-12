@@ -54,6 +54,13 @@ param(
     [string]$EndRound = "",
     [switch]$Tie,
     [int]$Watch = 0,
+    # -Players N: the host waits for N players (add the Editor as a third with StartInEditor + EditorArgs)
+    # -Scores "AutoHost=10,AutoClient=10": every side sets these scores once the match is running
+    # -TieCatch NICK: in a tiebreaker round, that player eats the golden fish
+    [int]$Players = 2,
+    [string]$Scores = "",
+    [string]$TieCatch = "",
+    [switch]$PlayAgain,
     [switch]$KeepWindows,
     [switch]$RawLogs
 )
@@ -83,6 +90,9 @@ function Quote-Arg([string]$v) { if ($v -match '\s') { return '"' + $v + '"' } e
 Get-Process -Name "PanicAtThePond" -ErrorAction SilentlyContinue | Stop-Process -Force
 Start-Sleep -Milliseconds 300
 
+# Players start in the project root: Steam reads steam_appid.txt (App ID 4146130) from the working
+# directory, and without it SteamManager's RestartAppIfNecessary quits the player (and starts the
+# Steam client) to relaunch it through Steam. Screenshots also land in <root>/TestBuilds/Logs/shots.
 # Small windowed players so both fit on one desktop and neither grabs exclusive fullscreen.
 $common = @("-screen-fullscreen", "0", "-screen-width", "$ScreenWidth", "-screen-height", "$ScreenHeight")
 
@@ -103,10 +113,14 @@ if ($HostSpecies -ge 0){ $hostArgs += @("-testspecies", "$HostSpecies") }
 if ($EndRound)         { $hostArgs += @("-testendround", $EndRound) }
 if ($Tie)              { $hostArgs += @("-testtie") }
 if ($Watch -gt 0)      { $hostArgs += @("-testwatch", "$Watch") }
+if ($Players -gt 2)    { $hostArgs += @("-testplayers", "$Players") }
+if ($Scores)           { $hostArgs += @("-testscores", $Scores) }
+if ($TieCatch)         { $hostArgs += @("-testtiecatch", $TieCatch) }
+if ($PlayAgain)        { $hostArgs += @("-testplayagain") }
 if ($HostFishHat)      { $hostArgs += @("-testfishhat", $HostFishHat) }
 if ($HostFishermanHat) { $hostArgs += @("-testfishermanhat", $HostFishermanHat) }
 $hostArgs = $hostArgs | ForEach-Object { Quote-Arg $_ }
-$hostProc = Start-Process -FilePath $hostExe -ArgumentList $hostArgs -PassThru
+$hostProc = Start-Process -FilePath $hostExe -ArgumentList $hostArgs -WorkingDirectory $root -PassThru
 
 # The host needs to exist before the client can see its room in the lobby list.
 Write-Host "host started (pid $($hostProc.Id)); waiting ${ClientDelaySeconds}s before the client..."
@@ -120,10 +134,12 @@ if ($GoldCatcher)        { $clientArgs += @("-testcatchgold", $GoldCatcher) }
 if ($ClientSpecies -ge 0){ $clientArgs += @("-testspecies", "$ClientSpecies") }
 if ($Tie)                { $clientArgs += @("-testtie") }
 if ($Watch -gt 0)        { $clientArgs += @("-testwatch", "$Watch") }
+if ($Scores)             { $clientArgs += @("-testscores", $Scores) }
+if ($TieCatch)           { $clientArgs += @("-testtiecatch", $TieCatch) }
 if ($ClientFishHat)      { $clientArgs += @("-testfishhat", $ClientFishHat) }
 if ($ClientFishermanHat) { $clientArgs += @("-testfishermanhat", $ClientFishermanHat) }
 $clientArgs = $clientArgs | ForEach-Object { Quote-Arg $_ }
-$clientProc = Start-Process -FilePath $clientExe -ArgumentList $clientArgs -PassThru
+$clientProc = Start-Process -FilePath $clientExe -ArgumentList $clientArgs -WorkingDirectory $root -PassThru
 Write-Host "client started (pid $($clientProc.Id))"
 
 $deadline = (Get-Date).AddSeconds($TimeoutSeconds)

@@ -68,6 +68,9 @@ namespace PanicAtThePond.Testing
         private string endRoundMessage;     // -testendround "Fishes Win!": host ends the round
         private bool forceTie;              // -testtie: equal scores when the score screen shows
         private float watchSeconds;         // -testwatch N: follow the end-of-round flow for N s
+        private int playersToWait = 2;      // -testplayers N: host starts once N players are in
+        private string forcedScores;        // -testscores "AutoHost=10,AutoClient=10": set on the score screen
+        private string tieCatcher;          // -testtiecatch NICK: that player eats the golden fish in the tiebreaker
 
         private float startTime;
         private int failures;
@@ -105,6 +108,7 @@ namespace PanicAtThePond.Testing
             d.fishermanHat = fishermanHat;
             d.hold = hold;
             d.goldCatcher = (goldCatcher ?? string.Empty).Trim().ToLowerInvariant();
+            d.ReadFlowArgs();
             d.stepTimeout = 90f;
             d.Begin();
             return d;
@@ -134,14 +138,22 @@ namespace PanicAtThePond.Testing
             fishermanHat = ReadArg(FishermanHatArg);
             hold = ReadFlag(HoldArg);
             goldCatcher = (ReadArg(CatchGoldArg) ?? string.Empty).Trim().ToLowerInvariant();
+            ReadFlowArgs();
+
+            Begin();
+        }
+
+        private void ReadFlowArgs()
+        {
             if (int.TryParse(ReadArg(ModeArg), out int mode)) gameMode = mode;
             settingsSpec = ReadArg(SettingsArg);
             if (int.TryParse(ReadArg(SpeciesArg), out int fish)) species = fish;
             endRoundMessage = ReadArg(EndRoundArg);
             forceTie = ReadFlag(TieArg);
             if (float.TryParse(ReadArg(WatchArg), out float watch)) watchSeconds = watch;
-
-            Begin();
+            if (int.TryParse(ReadArg("-testplayers"), out int players) && players > 1) playersToWait = players;
+            forcedScores = ReadArg("-testscores");
+            tieCatcher = ReadArg("-testtiecatch");
         }
 
         private void Begin()
@@ -273,8 +285,8 @@ namespace PanicAtThePond.Testing
             Log("INFO", $"room='{PhotonNetwork.CurrentRoom.Name}' visible={PhotonNetwork.CurrentRoom.IsVisible} "
                 + $"open={PhotonNetwork.CurrentRoom.IsOpen} max={PhotonNetwork.CurrentRoom.MaxPlayers}");
 
-            yield return Step("client joined (2 players in room)",
-                () => PhotonNetwork.CurrentRoom != null && PhotonNetwork.CurrentRoom.PlayerCount >= 2);
+            yield return Step($"{playersToWait} players in room",
+                () => PhotonNetwork.CurrentRoom != null && PhotonNetwork.CurrentRoom.PlayerCount >= playersToWait);
 
             ReportRoomMembers();
 
@@ -376,6 +388,19 @@ namespace PanicAtThePond.Testing
 
             ReportSpeed();
 
+            if (!string.IsNullOrEmpty(forcedScores))
+            {
+                // Before the round ends (pair with -testendround and a message that gives no
+                // bonuses), so the score screen animates to exactly these scores on every side.
+                foreach (string pair in forcedScores.Split(','))
+                {
+                    string[] kv = pair.Split('=');
+                    if (kv.Length == 2 && int.TryParse(kv[1], out int v)) GS.Instance.playerScores[kv[0].Trim()] = v;
+                }
+
+                Log("STEP", $"scores set for the test: {forcedScores}");
+            }
+
             if (!string.IsNullOrEmpty(goldCatcher))
             {
                 yield return FishermanPhase();
@@ -474,10 +499,30 @@ namespace PanicAtThePond.Testing
             float end = Time.realtimeSinceStartup + seconds;
             string last = null;
             bool tieApplied = false;
+            bool tieCatchStarted = false;
+            bool playAgainPressed = false;
             int shot = 0;
             while (Time.realtimeSinceStartup < end)
             {
                 string state = DescribeFlowState(out bool scoreShowing);
+                if (!string.IsNullOrEmpty(tieCatcher) && !tieCatchStarted
+                    && GameManager.Instance != null && GameManager.Instance.IsTiebreakerScene && GameManager.Instance.myFish != null
+                    && PhotonNetwork.LocalPlayer.NickName == tieCatcher)
+                {
+                    tieCatchStarted = true;
+                    Log("STEP", "tiebreaker: this player goes for the golden fish");
+                    StartCoroutine(DevShortcuts.CatchGoldenFish(30f, m => Log("INFO", m)));
+                }
+
+                if (ReadFlag("-testplayagain") && role == "host" && !playAgainPressed && ScoreManager.Instance != null
+                    && ScoreManager.Instance.winnerScreen != null && ScoreManager.Instance.winnerScreen.activeInHierarchy)
+                {
+                    playAgainPressed = true;
+                    yield return new WaitForSecondsRealtime(2f);
+                    Log("STEP", "host presses Play Again on the winner screen");
+                    ScoreManager.Instance.OnPlayAgainClicked();
+                }
+
                 if (forceTie && scoreShowing && !tieApplied && GS.Instance.playerScores.Count > 1)
                 {
                     // Test-only: make the top score shared, the way two players drawing would.
@@ -526,7 +571,26 @@ namespace PanicAtThePond.Testing
                 if (winner != null && winner.activeInHierarchy) sb.Append(" WINNERSCREEN");
             }
 
-            if (GameObject.Find("TiePreloderUI(Clone)") != null) sb.Append(" TIEBREAKER");
+            if (GameObject.Find("TiePreloderUI(Clone)") != null) sb.Append(" TIESCENE");
+            if (GS.Instance.isTiebreakerRound)
+            {
+                sb.Append($" TIEBREAKER-ROUND[{string.Join("|", GS.Instance.tiebreakerPlayers)}]"
+                    + $" {(GameManager.IsTiebreakerSpectator() ? "spectator" : "playing")}");
+            }
+
+            if (gm != null)
+            {
+                int fishCount = 0;
+                foreach (FishController f in gm.allFishes) if (f != null) fishCount++;
+                sb.Append($" fish={fishCount}");
+                if (gm.messageText != null && !string.IsNullOrWhiteSpace(gm.messageText.text)) sb.Append($" msg='{gm.messageText.text}'");
+            }
+
+            if (scoreShowing && GS.Instance.chestHeights.Count > 0)
+            {
+                sb.Append(" chests=");
+                foreach (var kv in GS.Instance.chestHeights) sb.Append($"{kv.Key}:{kv.Value:0.00} ");
+            }
             sb.Append(" scores=");
             foreach (var kv in GS.Instance.playerScores) sb.Append($"{kv.Key}:{kv.Value} ");
             return sb.ToString().TrimEnd();
@@ -976,7 +1040,7 @@ namespace PanicAtThePond.Testing
 
         private static bool ReadFlag(string key)
         {
-            foreach (string a in Environment.GetCommandLineArgs())
+            foreach (string a in AllArgs())
             {
                 if (string.Equals(a, key, StringComparison.OrdinalIgnoreCase))
                 {
@@ -987,9 +1051,22 @@ namespace PanicAtThePond.Testing
             return false;
         }
 
+        /// <summary>Extra "-flag value" pairs for an Editor run, where there is no command line.</summary>
+        public static string[] EditorArgs = new string[0];
+
+        private static string[] AllArgs()
+        {
+            string[] cmd = Environment.GetCommandLineArgs();
+            if (EditorArgs == null || EditorArgs.Length == 0) return cmd;
+            string[] all = new string[cmd.Length + EditorArgs.Length];
+            cmd.CopyTo(all, 0);
+            EditorArgs.CopyTo(all, cmd.Length);
+            return all;
+        }
+
         private static string ReadArg(string key)
         {
-            string[] args = Environment.GetCommandLineArgs();
+            string[] args = AllArgs();
             for (int i = 0; i < args.Length - 1; i++)
             {
                 if (string.Equals(args[i], key, StringComparison.OrdinalIgnoreCase))

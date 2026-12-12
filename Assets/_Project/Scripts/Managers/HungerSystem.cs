@@ -31,6 +31,12 @@ public class HungerSystem : MonoBehaviour
     {
         ApplyConfiguredDepletionRate();
         canDecrease = true;
+        if (GS.Instance != null && GS.Instance.isTiebreakerRound)
+        {
+            // The tiebreaker is only about catching the golden fish: no hunger, no worms.
+            canDecrease = false;
+            if (hungerBar != null) hungerBar.gameObject.SetActive(false);
+        }
         currentHunger = maxHunger;
         hungerBar.maxValue = maxHunger;
         hungerBar.value = currentHunger;
