@@ -1,4 +1,4 @@
-﻿using UnityEngine;
+using UnityEngine;
 
 using PanicAtThePond.Managers;
 using PanicAtThePond.Controllers;
@@ -1348,6 +1348,11 @@ public class CosmeticRuntimeApplier : MonoBehaviour
     /// placement is shrunk to keep the hat about three quarters of the bass hat's on-screen size.</summary>
     private const float TroutHatScale = 0.51f;
 
+    /// <summary>Extra lift for trout hats (1.20 fixes, item 8): seated straight from the bass
+    /// placement the brim covered the trout's eye, so every trout hat sits a little higher and
+    /// a touch further back on the head.</summary>
+    private static readonly Vector2 TroutHatLift = new Vector2(0.03f, 0.04f);
+
     /// <summary>
     /// A trout wears each hat exactly as the bass does, seated on its own head and scaled to it.
     /// </summary>
@@ -1360,7 +1365,7 @@ public class CosmeticRuntimeApplier : MonoBehaviour
     {
         CosmeticTransform bass = GetDefaultFishHatTransform(sprite);
         Vector2 seat = new Vector2(bass.Position.x, bass.Position.y) - BassHeadRest;
-        Vector2 trout = TroutHeadRest + seat * TroutHatScale;
+        Vector2 trout = TroutHeadRest + seat * TroutHatScale + TroutHatLift;
         return new CosmeticTransform(
             new Vector3(trout.x, trout.y, bass.Position.z),
             bass.Rotation,

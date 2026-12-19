@@ -592,6 +592,30 @@ public class FishController_Mirror : NetworkBehaviour
 
 
 
+    /// <summary>Snagging on LAN: stop the hook wherever the fisherman's reel is running.</summary>
+    public void SnagStopHook()
+    {
+        if (isLocalPlayer)
+        {
+            CmdSnagStopHook();
+        }
+    }
+
+    [Command]
+    public void CmdSnagStopHook()
+    {
+        RpcSnagStopHook();
+    }
+
+    [ClientRpc]
+    public void RpcSnagStopHook()
+    {
+        if (Hook.Instance != null)
+        {
+            Hook.Instance.StopReelingForSnag();
+        }
+    }
+
     public void ReturnRoadOfHook()
     {
         if (isLocalPlayer)

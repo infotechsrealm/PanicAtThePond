@@ -219,9 +219,18 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
         if (!canMove)
         {
             rb.linearVelocity = Vector2.zero;
+            if (audioSourceForFishMove != null && audioSourceForFishMove.isPlaying)
+            {
+                audioSourceForFishMove.Pause();
+            }
             return;
         }
 
+
+        if (CheckSnagged())
+        {
+            return;
+        }
 
         Vector2 move;
         if (GS.Instance.isLan)
@@ -254,12 +263,6 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
 
         if (moveX != 0 || moveY != 0)
         {
-            if (!audioSourceForFishMove.isPlaying)
-            {
-                GS.Instance.SetSFXVolume(audioSourceForFishMove);
-                AudioManager.PlaySource(audioSourceForFishMove);
-            }
-
             if (!animator.GetBool("isMove"))
             {
                 animator.SetBool("isMove", true);
@@ -267,19 +270,26 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
         }
         else
         {
-            if (audioSourceForFishMove.isPlaying)
-            {
-                GS.Instance.SetSFXVolume(audioSourceForFishMove);
-                audioSourceForFishMove.Pause();
-            }
-
             if (animator.GetBool("isMove"))
             {
                 animator.SetBool("isMove", false);
             }
         }
 
-        rb.linearVelocity = new Vector2(moveX, moveY) * speed;
+        // 1.20 fixes, item 12: straight up or down (W or S with no A/D) is much slower than
+        // swimming diagonally or sideways. The speed is Debug Mode's "Vertical Swim Speed".
+        bool verticalOnly = Input.GetAxisRaw("Horizontal") == 0f && Input.GetAxisRaw("Vertical") != 0f;
+        if (verticalOnly)
+        {
+            float verticalSpeed = GS.Instance != null && GS.Instance.scoreSystemSettings != null
+                ? GS.Instance.scoreSystemSettings.GetVerticalSwimSpeed()
+                : ScoreSystemSettings.DefaultVerticalSwimSpeed;
+            rb.linearVelocity = new Vector2(moveX * speed, moveY * Mathf.Min(verticalSpeed, speed));
+        }
+        else
+        {
+            rb.linearVelocity = new Vector2(moveX, moveY) * speed;
+        }
 
         // Flip fish based on direction
         if (moveX < 0)
@@ -297,6 +307,8 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
             clampedPos.y = Mathf.Clamp(clampedPos.y, minBounds.y, maxBounds.y);
         }
         transform.position = clampedPos;
+
+        UpdateSwimSound();
 
         // Check hunger
         if (!isDead && HungerSystem.Instance != null && HungerSystem.Instance.hungerBar.value <= 0)
@@ -325,6 +337,172 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
         }
     }
 
+    // ---------- snagging (1.20 fixes, item 13) ----------
+
+    private Hook[] snagHooks = new Hook[0];
+    private float nextSnagHookScan;
+    private readonly System.Collections.Generic.Dictionary<Hook, Vector3> lastHookTips = new System.Collections.Generic.Dictionary<Hook, Vector3>();
+
+    /// <summary>Upward speed (units/s) a hook's tip needs before it can snag.</summary>
+    private const float SnagMinRiseSpeed = 0.5f;
+
+    /// <summary>
+    /// Owner side: the pointed tip of a hook that is being reeled UP touched any part of this
+    /// fish's body (tail included). A still or sinking hook never snags; a fish swimming into a
+    /// still hook is not snagged. The fish then goes into the usual hooked fight and escape
+    /// minigame, with Debug Mode's "Snagging Escape Timer" instead of the normal timer.
+    /// </summary>
+    private bool CheckSnagged()
+    {
+        if (isFisherMan || isDead || catchadeFish || FishermanController.Instance == null
+            || (MiniGameManager.Instance != null && MiniGameManager.Instance.active)
+            || (MashPhaseManager.Instance != null && MashPhaseManager.Instance.active))
+        {
+            lastHookTips.Clear();
+            return false;
+        }
+
+        if (Time.time >= nextSnagHookScan)
+        {
+            snagHooks = FindObjectsByType<Hook>(FindObjectsSortMode.None);
+            nextSnagHookScan = Time.time + 0.25f;
+        }
+
+        foreach (Hook hook in snagHooks)
+        {
+            if (hook == null || !hook.IsOut || hook.HasFish)
+            {
+                if (hook != null) lastHookTips.Remove(hook);
+                continue;
+            }
+
+            Vector3 tip = hook.TipWorld;
+            bool had = lastHookTips.TryGetValue(hook, out Vector3 previousTip);
+            lastHookTips[hook] = tip;
+            if (!had)
+            {
+                continue;
+            }
+
+            float rise = (tip.y - previousTip.y) / Mathf.Max(Time.fixedDeltaTime, 0.0001f);
+            if (rise < SnagMinRiseSpeed || !BodyContains(tip))
+            {
+                continue;
+            }
+
+            Snag(hook);
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>True when the world point is on this fish's drawn body (an opaque pixel of the
+    /// current frame). Falls back to the frame's opaque box if the sheet is not readable.</summary>
+    private bool BodyContains(Vector3 worldPoint)
+    {
+        SpriteRenderer body = bodyRenderer != null ? bodyRenderer : GetComponent<SpriteRenderer>();
+        Sprite sprite = body != null ? body.sprite : null;
+        if (sprite == null)
+        {
+            return false;
+        }
+
+        Vector3 local = body.transform.InverseTransformPoint(worldPoint);
+        float px = local.x * sprite.pixelsPerUnit + sprite.pivot.x - sprite.textureRectOffset.x;
+        float py = local.y * sprite.pixelsPerUnit + sprite.pivot.y - sprite.textureRectOffset.y;
+        Rect r = sprite.textureRect;
+        if (px < 0f || py < 0f || px >= r.width || py >= r.height)
+        {
+            return false;
+        }
+
+        Texture2D texture = sprite.texture;
+        if (texture != null && texture.isReadable)
+        {
+            return texture.GetPixel((int)(r.x + px), (int)(r.y + py)).a > 0.3f;
+        }
+        return true;
+    }
+
+    private void Snag(Hook hook)
+    {
+        Debug.Log("[Snag] Snagged by the rising hook.");
+        catchadeFish = true;
+        canMove = false;
+        rb.linearVelocity = Vector2.zero;
+        animator.SetBool("isFight", true);
+        animator.SetBool("isMove", false);
+        if (audioSourceForFishMove != null && audioSourceForFishMove.isPlaying)
+        {
+            audioSourceForFishMove.Pause();
+        }
+
+        if (GS.Instance.isLan)
+        {
+            fishController_Mirror.SnagStopHook();
+        }
+        else
+        {
+            hook.photonView.RPC(nameof(Hook.SnagStopRPC), RpcTarget.MasterClient, hook.TipWorld);
+            PhotonNetwork.SendAllOutgoingCommands();
+        }
+
+        if (FishermanController.Instance != null)
+        {
+            FishermanController.Instance.OnFightAnimation(true);
+        }
+
+        float snagSeconds = GS.Instance != null && GS.Instance.scoreSystemSettings != null
+            ? GS.Instance.scoreSystemSettings.GetSnagEscapeTimer()
+            : ScoreSystemSettings.DefaultSnagEscapeTimer;
+        MiniGameManager.Instance.StartMiniGame(snagSeconds);
+    }
+
+    private Vector3 lastSwimSoundPosition;
+    private bool hasSwimSoundPosition;
+
+    /// <summary>
+    /// 1.20 fixes, item 24: the swim sound follows real movement, not key presses. It starts when
+    /// the fish actually moves, pauses the moment it stops (including pushing against the edge of
+    /// the water, where the keys are held but the fish goes nowhere), resumes from where it paused,
+    /// and loops seamlessly.
+    /// </summary>
+    private void UpdateSwimSound()
+    {
+        if (audioSourceForFishMove == null)
+        {
+            return;
+        }
+
+        Vector3 position = transform.position;
+        float moved = hasSwimSoundPosition ? (position - lastSwimSoundPosition).magnitude : 0f;
+        lastSwimSoundPosition = position;
+        hasSwimSoundPosition = true;
+
+        bool moving = canMove && !isDead && moved / Mathf.Max(Time.fixedDeltaTime, 0.0001f) > 0.25f;
+        audioSourceForFishMove.loop = true;
+
+        if (moving)
+        {
+            if (!audioSourceForFishMove.isPlaying)
+            {
+                GS.Instance.SetSFXVolume(audioSourceForFishMove);
+                if (audioSourceForFishMove.time > 0f)
+                {
+                    audioSourceForFishMove.UnPause();
+                }
+                else
+                {
+                    AudioManager.PlaySource(audioSourceForFishMove);
+                }
+            }
+        }
+        else if (audioSourceForFishMove.isPlaying)
+        {
+            audioSourceForFishMove.Pause();
+        }
+    }
+
     private IEnumerator FloatToSurface()
     {
         
@@ -344,6 +522,7 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
         {
             photonView.RPC(nameof(ApplyHungerDeathVisibleStateRPC), RpcTarget.AllBuffered);
             GameManager.Instance.CallLessPlayerCountRPC();
+            MatchSession.MarkMeOutThisRound(); // rejoining this round would not bring the fish back
         }
 
 
@@ -766,6 +945,11 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
 
         if (photonView.IsMine || mirrorIdentity.isLocalPlayer)
         {
+            if (!GS.Instance.isLan)
+            {
+                MatchSession.MarkMeOutThisRound(); // caught: a reconnect this round only watches
+            }
+
             if (GameManager.Instance != null && GameManager.Instance.gameOverText != null)
             {
                 GameManager.Instance.ShowGameOver("You lose!");
@@ -903,11 +1087,8 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
     {
         if (!GS.Instance.isLan)
         {
-            if (!isDead)
-            {
-                GameManager.Instance.CallLessPlayerCountRPC();
-                PhotonNetwork.SendAllOutgoingCommands(); // send it now
-            }
+            // Leaving is counted by GameManager.HandleLeaver on every client (it also covers
+            // crashes and dropped connections, which never reach OnApplicationQuit).
         }
     }
 

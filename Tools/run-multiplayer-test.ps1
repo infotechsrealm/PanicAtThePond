@@ -61,6 +61,9 @@ param(
     [string]$Scores = "",
     [string]$TieCatch = "",
     [switch]$PlayAgain,
+    # Extra raw switches per side, e.g. -HostExtra "-testhook snag" -ClientExtra "-testrejoin 10"
+    [string]$HostExtra = "",
+    [string]$ClientExtra = "",
     [switch]$KeepWindows,
     [switch]$RawLogs
 )
@@ -119,6 +122,7 @@ if ($TieCatch)         { $hostArgs += @("-testtiecatch", $TieCatch) }
 if ($PlayAgain)        { $hostArgs += @("-testplayagain") }
 if ($HostFishHat)      { $hostArgs += @("-testfishhat", $HostFishHat) }
 if ($HostFishermanHat) { $hostArgs += @("-testfishermanhat", $HostFishermanHat) }
+if ($HostExtra)        { $hostArgs += ($HostExtra -split '\s+' | Where-Object { $_ }) }
 $hostArgs = $hostArgs | ForEach-Object { Quote-Arg $_ }
 $hostProc = Start-Process -FilePath $hostExe -ArgumentList $hostArgs -WorkingDirectory $root -PassThru
 
@@ -138,6 +142,7 @@ if ($Scores)             { $clientArgs += @("-testscores", $Scores) }
 if ($TieCatch)           { $clientArgs += @("-testtiecatch", $TieCatch) }
 if ($ClientFishHat)      { $clientArgs += @("-testfishhat", $ClientFishHat) }
 if ($ClientFishermanHat) { $clientArgs += @("-testfishermanhat", $ClientFishermanHat) }
+if ($ClientExtra)        { $clientArgs += ($ClientExtra -split '\s+' | Where-Object { $_ }) }
 $clientArgs = $clientArgs | ForEach-Object { Quote-Arg $_ }
 $clientProc = Start-Process -FilePath $clientExe -ArgumentList $clientArgs -WorkingDirectory $root -PassThru
 Write-Host "client started (pid $($clientProc.Id))"

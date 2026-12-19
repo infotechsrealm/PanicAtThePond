@@ -88,6 +88,12 @@ public class GS : MonoBehaviour
     // A tie for first at the end of a match: the next Play scene is a golden fish tiebreaker in which
     // only these players have a fish.
     public bool isTiebreakerRound;
+
+    /// <summary>Set when this player joined a room whose match was already running.</summary>
+    public bool joinedMidMatch;
+
+    /// <summary>The host left mid-match; the main menu tells the player why they are back.</summary>
+    public bool hostLeftMessagePending;
     public System.Collections.Generic.List<string> tiebreakerPlayers = new System.Collections.Generic.List<string>();
 
     [Header("Achievement Tracking")]
@@ -254,7 +260,10 @@ public class GS : MonoBehaviour
     void Start()
     {
         DontDestroyOnLoad(gameObject);
-        nickName = "Player_" + UnityEngine.Random.Range(100, 999);
+        // 1.20 fixes, items 25-26: players are shown by their Steam display name (lobby, score
+        // and winner screens all use this name). Outside Steam they keep a random name.
+        string steamName = PlayerAvatars.SteamDisplayName();
+        nickName = !string.IsNullOrWhiteSpace(steamName) ? steamName.Trim() : "Player_" + UnityEngine.Random.Range(100, 999);
         RegisterSteamAchievementCallbacks();
         StartCoroutine(SyncUnlockedAchievementsToSteamAfterDelay());
     }
@@ -389,6 +398,7 @@ public class GS : MonoBehaviour
         }
         else if (PhotonNetwork.InRoom && PhotonNetwork.IsMasterClient)
         {
+            MatchSession.OnMasterReturningToLobby();
             PhotonNetwork.LoadLevel("Dash");
         }
     }
@@ -411,6 +421,7 @@ public class GS : MonoBehaviour
         }
         else if (PhotonNetwork.InRoom && PhotonNetwork.IsMasterClient)
         {
+            MatchSession.OnMasterReturningToLobby();
             PhotonNetwork.LoadLevel("Dash");
         }
 

@@ -2106,3 +2106,61 @@ TESTED (Photon, two players + Editor as third): Deep Sea bands over 5 rounds (0.
 tiebreaker -> winner on both sides; 3 players with 2 tied: third spectates; starve cross-fade frame by frame;
 warning text, loading overlay, hook/worm/line live; release build Steam init with 4146130. NOT TESTED: LAN.
 Network note: three runs on 2026-12-12 lost Photon (server timeout) mid-match; unrelated to these changes.
+
+## 32. Client "1.20 fixes" (Dec 16, 27 items) (2026-12-19)
+
+**Match session (`Managers/MatchSession.cs`, `MatchSessionCallbacks.cs`).** Match state lives in Photon room
+properties because the master moves (the fisherman becomes master) and a rejoiner is a new actor:
+`ingame, hostSid, mode, vis, round, rtok (round token), scores (nick->coins), names (sid->nick), alloc (sids in this
+round's worm allocation), outs (sid->rtok caught/starved), fmSid/fmw/fmmax/fmc (fisherman + bucket + catches), tie`.
+Identity = player property `sid` = `steam:<id>`, else `dev:<guid>` (harness: `test:<nick>`).
+- **Mega bug** (worms/fish all over the lobby after rejoining): Photon kept every earlier round's instantiate events
+  in the room cache and replayed them into the lobby. `MatchSession.ClearRoomEventCache` (master, before every
+  `LoadLevel("Play"/"Dash")`) removes cached codes 202/200/204 via `NetworkingClient.OpRaiseEvent`
+  (`PhotonNetwork.RaiseEvent` silently refuses codes >= 200 -- the first attempt did nothing).
+- **Mid-game join / reconnect:** the room keeps its lobby MaxPlayers (no longer shrunk at Start). A joiner of a
+  running room gets Play loaded by scene sync *during the join* -- before any lobby OnJoinedRoom -- so the
+  persistent `MatchSessionCallbacks.OnJoinedRoom` restores mode/round/visibility/tiebreak/scores; coins follow the
+  sid (renamed players keep them), new players start at 0. GameManager: `HandleEntrant` adds "Worms Per Player"
+  once per sid per round (reconnects add nothing), `HandleLeaver` (host left -> everyone to the main menu with
+  "The host left the game.", no deposit; fisherman left -> 30 s to come back, master hands the role back via
+  SetMasterClient and `TryResumeFishermanRole`/`ResumeFishermanNow` restore bucket+catches, else fish win; fish left
+  -> totalPlayers--). A player caught/starved this round who rejoins watches until the next round.
+- **Worm Bank:** main menu label "WORM BANK" over the balance. Deposit = own match coins once, on the winner screen
+  (it used to deposit the WINNER's score into every player's bank, and again on Play Again/Lobby).
+- **Shop (items 7):** `shop_config.json` hats have `spawnWeight` (1-1000; tiers in `CosmeticRarity`). The window's
+  3 picks are a seeded weighted draw without repeats, owned hats included; buying leaves the shelf unchanged.
+  Owned = full colour, no lock, click -> "ALREADY OWNED" popup (never charged); hover tooltip "Rare -- Sunken
+  Treasure" (+ "Already Owned"). Countdown under the coin balance. Debug: `SaltShopService.SetIntervalOverride`
+  (PlayerPrefs, min 1 s; 24 h stores no override) and `ResetRotationTimer` (new anchor); the room master
+  republishes on expiry/changes.
+- **Debug Mode page 2** (`HostLobby.CreatePage2Extras`, synced settings in `ScoreSystemSettings` + Mirror message):
+  Worms Per Player 3, Vertical Swim Speed 1.2, Snagging Escape Timer 1.8, Base Reeling Speed 4.5, Right-Click Boost 3,
+  Junk Spawning (interval 60, threshold 70, chance shown, max 2); Shop Rotation (interval + SEC/MIN/HRS, live
+  countdown, Reset Timer). Page 1: "Fisherman" label levelled with its boxes.
+- **Fish:** W/S alone moves at the vertical speed (diagonals unchanged). Swim sound = client's wav, plays/pauses on
+  real displacement (UnPause resumes), loops. Trout scale 1.4667 -> 0.93, mouth hitbox re-fitted to the v2 snout
+  (old one was 0.57 units ahead of it). Trout hats +(0.03,0.04) (`TroutHatLift`). Bass HeadAnchor curves re-keyed
+  from v2 art (34 px behind the snout, top edge; was off up to 4 px vertically / 7 px horizontally).
+- **Fisherman:** snagging = fish owner sees a rising hook's point (`Hook.TipLocal`, measured) on an opaque pixel of
+  its body (fish sheets now readable) -> `Hook.SnagStopRPC(tip)` stops the reel and pulls the hook back to that
+  point; fight + minigame with the snag timer. Right-click while reeling = one 0.35 s boost, no stacking.
+  Line 0.05 -> 0.035. Worm bucket moved to the canvas root, top-right (it sat off-screen inside a 2.08x panel);
+  fish see it (from room props) only while the sky cover is off.
+- **Junk:** timed 1-100 roll; sinks (gravity 0.15, max 0.9/s) to `PondWaterArea.SandTopAt`, settles
+  (`SettleAtRPC`), bobs up to 0.07 above that, existing `buble1_0` bubble column on top; drawn at order 0 (fish
+  1). Worms spawn only between sand+0.45 and the surface.
+- **UI:** in-game Fish/Fisherman Controls + Achievements panels scale 2.08 -> 1; Settings red X +70; Dressing Room
+  icons uniform scale; host and client lobby Hints/Back at the same anchors with a gap; Steam persona name as the
+  nickname, Steam avatar on lobby rows (`PlayerAvatars`, `CosmeticAvatarResolver` hook for future avatars).
+- **Harness:** `-HostExtra/-ClientExtra` pass-through; `-testhook snag|bite|boost`, `-testrejoin N`,
+  `-testrejoinas NICK`, `-testquitafter N`, `-testexpecthostleave`, `-testlobbyafter N`, `-testjoinlate N`;
+  MATCH lines (players, totalPlayers, worms, bucket, scores, sid).
+
+TESTED (two built players, Photon): snag (1.8 s timer, hook stops), bite (normal 3 s timer), boost 4.5->7.5, no
+stack, back to 4.5; rejoin keeps coins 7 and adds no worms; new mid-match player 0 coins and bucket 3->6; host quit
+-> client on main menu with notice, no winner screen; lobby after a played match -> 0 stale objects (8 before);
+junk rolls/cap/settle/bubbles; worm spawn heights. Editor: Debug pages, shop (weights over 6000 windows,
+1 s interval, reset, owned popup, tooltip, countdown), Worm Bank label, in-game menus, dressing room, hats.
+NOT TESTED: Steam avatars/names (test players share one Steam account and run without Steam), LAN, the
+fisherman-rejoin hand-back (needs the fisherman to drop mid-round).

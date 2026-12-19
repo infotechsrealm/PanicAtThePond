@@ -31,6 +31,12 @@ public class ShopConfig
         public string iconResource;
         public bool inRotation;
         public bool unlockedByDefault;
+
+        /// <summary>
+        /// How likely the hat is to be one of the shop's picks, 1-1000 (higher = more common). Also
+        /// decides its rarity: see <see cref="CosmeticRarity"/>. Missing in old files = 500.
+        /// </summary>
+        public int spawnWeight = 500;
     }
 
     [SerializeField] private int configVersion = 1;
@@ -76,6 +82,10 @@ public class ShopConfig
 
             config.rotationSlots = Mathf.Max(1, config.rotationSlots);
             config.rotationIntervalHours = Mathf.Max(1, config.rotationIntervalHours);
+            foreach (HatEntry hat in config.hats)
+            {
+                if (hat != null) hat.spawnWeight = Mathf.Clamp(hat.spawnWeight <= 0 ? 500 : hat.spawnWeight, 1, 1000);
+            }
             cached = config;
             Debug.Log($"[ShopConfig] Loaded {config.hats.Count} hats, {config.rotationSlots} rotation slots, {config.rotationIntervalHours}h interval.");
             return cached;
@@ -109,6 +119,22 @@ public class ShopConfig
             }
         }
         return null;
+    }
+}
+
+
+/// <summary>
+/// The client's rarity tiers (1.20 fixes, item 7), decided by a hat's spawn weight.
+/// </summary>
+public static class CosmeticRarity
+{
+    public static string Describe(int spawnWeight)
+    {
+        if (spawnWeight >= 701) return "Common \u2014 Driftwood";
+        if (spawnWeight >= 401) return "Uncommon \u2014 Seashell";
+        if (spawnWeight >= 151) return "Rare \u2014 Sunken Treasure";
+        if (spawnWeight >= 31) return "Epic \u2014 Pearl";
+        return "Legendary \u2014 Atlantis";
     }
 }
 

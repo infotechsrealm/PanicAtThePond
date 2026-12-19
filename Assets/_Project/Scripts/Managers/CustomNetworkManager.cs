@@ -52,6 +52,14 @@ public struct ScoreSystemConfigMessage : NetworkMessage
     public string goldenFishSpeed;
     public string troutSpeed;
     public string wormSpawnRate;
+    public string wormsPerPlayer;
+    public string verticalSwimSpeed;
+    public string snagEscapeTimer;
+    public string baseReelSpeed;
+    public string reelBoost;
+    public string junkSpawnInterval;
+    public string junkSpawnThreshold;
+    public string junkMaxCount;
 }
 
 public struct SaltShopStateMessage : NetworkMessage
@@ -175,6 +183,14 @@ public class CustomNetworkManager : NetworkManager
         GS.Instance.scoreSystemSettings.goldenFishSpeed = DefaultIfBlank(msg.goldenFishSpeed, ScoreSystemSettings.DefaultGoldenFishSpeed.ToString());
         GS.Instance.scoreSystemSettings.troutSpeed = DefaultIfBlank(msg.troutSpeed, ScoreSystemSettings.DefaultTroutSpeed.ToString());
         GS.Instance.scoreSystemSettings.wormSpawnRate = DefaultIfBlank(msg.wormSpawnRate, ScoreSystemSettings.DefaultWormSpawnRate.ToString());
+        GS.Instance.scoreSystemSettings.wormsPerPlayer = DefaultIfBlank(msg.wormsPerPlayer, ScoreSystemSettings.DefaultWormsPerPlayer.ToString());
+        GS.Instance.scoreSystemSettings.verticalSwimSpeed = DefaultIfBlank(msg.verticalSwimSpeed, ScoreSystemSettings.DefaultVerticalSwimSpeed.ToString());
+        GS.Instance.scoreSystemSettings.snagEscapeTimer = DefaultIfBlank(msg.snagEscapeTimer, ScoreSystemSettings.DefaultSnagEscapeTimer.ToString());
+        GS.Instance.scoreSystemSettings.baseReelSpeed = DefaultIfBlank(msg.baseReelSpeed, ScoreSystemSettings.DefaultBaseReelSpeed.ToString());
+        GS.Instance.scoreSystemSettings.reelBoost = DefaultIfBlank(msg.reelBoost, ScoreSystemSettings.DefaultReelBoost.ToString());
+        GS.Instance.scoreSystemSettings.junkSpawnInterval = DefaultIfBlank(msg.junkSpawnInterval, ScoreSystemSettings.DefaultJunkSpawnInterval.ToString());
+        GS.Instance.scoreSystemSettings.junkSpawnThreshold = DefaultIfBlank(msg.junkSpawnThreshold, ScoreSystemSettings.DefaultJunkSpawnThreshold.ToString());
+        GS.Instance.scoreSystemSettings.junkMaxCount = DefaultIfBlank(msg.junkMaxCount, ScoreSystemSettings.DefaultJunkMaxCount.ToString());
     }
     // 🔹 जब client connect करे तो अपना नाम भेज`
     public override void OnClientConnect()
@@ -505,7 +521,15 @@ public class CustomNetworkManager : NetworkManager
             bassSpeed = settings.bassSpeed ?? string.Empty,
             goldenFishSpeed = settings.goldenFishSpeed ?? string.Empty,
             troutSpeed = settings.troutSpeed ?? string.Empty,
-            wormSpawnRate = settings.wormSpawnRate ?? string.Empty
+            wormSpawnRate = settings.wormSpawnRate ?? string.Empty,
+            wormsPerPlayer = settings.wormsPerPlayer ?? string.Empty,
+            verticalSwimSpeed = settings.verticalSwimSpeed ?? string.Empty,
+            snagEscapeTimer = settings.snagEscapeTimer ?? string.Empty,
+            baseReelSpeed = settings.baseReelSpeed ?? string.Empty,
+            reelBoost = settings.reelBoost ?? string.Empty,
+            junkSpawnInterval = settings.junkSpawnInterval ?? string.Empty,
+            junkSpawnThreshold = settings.junkSpawnThreshold ?? string.Empty,
+            junkMaxCount = settings.junkMaxCount ?? string.Empty
         };
     }
 

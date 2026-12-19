@@ -41,7 +41,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 6.3287, y: -1.7001, z: 0}
-  m_LocalScale: {x: 1.466667, y: 1.466667, z: 1.466667}
+  m_LocalScale: {x: 0.93, y: 0.93, z: 0.93}
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 2593837131283139955}
@@ -155,10 +155,10 @@ PolygonCollider2D:
   m_AutoTiling: 0
   m_Points:
     m_Paths:
-    - - {x: -1.125, y: -0.135}
-      - {x: -0.9, y: 0}
-      - {x: -0.9, y: 0.18}
-      - {x: -1.125, y: 0.18}
+    - - {x: -0.58, y: -0.11}
+      - {x: -0.46, y: -0.11}
+      - {x: -0.46, y: 0.02}
+      - {x: -0.58, y: 0.02}
   m_UseDelaunayMesh: 0
 --- !u!114 &4663069638431916752
 MonoBehaviour:
@@ -670,7 +670,7 @@ AudioSource:
   serializedVersion: 4
   OutputAudioMixerGroup: {fileID: 0}
   m_audioClip: {fileID: 0}
-  m_Resource: {fileID: 8300000, guid: 53164a7f8d8dfb04d800f108887dfbee, type: 3}
+  m_Resource: {fileID: 8300000, guid: 80290db2c903ccb49b8270b79a95633e, type: 3}
   m_PlayOnAwake: 0
   m_Volume: 0.5
   m_Pitch: 1

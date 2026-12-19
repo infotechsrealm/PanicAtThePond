@@ -1,4 +1,4 @@
-﻿using Photon.Pun;
+using Photon.Pun;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -26,6 +26,8 @@ public class MiniGameManager : MonoBehaviourPunCallbacks
     internal bool active = false;
 
     private float timeLimit = 3f;
+    /// <summary>Time the current (or last) escape minigame was given.</summary>
+    public float TimeLimit => timeLimit;
     private float timeRemaining;
 
 
@@ -36,7 +38,13 @@ public class MiniGameManager : MonoBehaviourPunCallbacks
         timeRemaining = Random.Range(0.5f, 1.5f);
     }
 
-    public void StartMiniGame()
+    public void StartMiniGame() => StartMiniGame(-1f);
+
+    /// <summary>
+    /// Starts the escape minigame. A snagged fish passes Debug Mode's "Snagging Escape Timer";
+    /// a fish that bit uses the normal fish timer (pass a negative value).
+    /// </summary>
+    public void StartMiniGame(float overrideSeconds)
     {
         FishermanController.Instance.isCasting = HungerSystem.Instance.canDecrease =  FishController.Instance.canMove = false;
 
@@ -45,6 +53,10 @@ public class MiniGameManager : MonoBehaviourPunCallbacks
         timeLimit = GS.Instance != null && GS.Instance.scoreSystemSettings != null
             ? GS.Instance.scoreSystemSettings.GetFishTimerSeconds()
             : ScoreSystemSettings.DefaultFishTimerSeconds;
+        if (overrideSeconds > 0f)
+        {
+            timeLimit = overrideSeconds;
+        }
 
         // Random sequence A–Z
         currentSequence = "";
@@ -112,7 +124,7 @@ public class MiniGameManager : MonoBehaviourPunCallbacks
         while (active && timeRemaining > 0)
         {
             if (timerText != null)
-                timerText.text = "Time: " + Mathf.Ceil(timeRemaining).ToString();
+                timerText.text = "Time: " + (timeLimit < 10f && timeLimit % 1f != 0f ? timeRemaining.ToString("0.0") : Mathf.Ceil(timeRemaining).ToString());
 
             timeRemaining -= Time.deltaTime;
             yield return null;

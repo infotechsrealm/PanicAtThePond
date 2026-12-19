@@ -35,6 +35,62 @@ public class SaltShopPhotonSync : MonoBehaviourPunCallbacks
         instance = go.AddComponent<SaltShopPhotonSync>();
     }
 
+    private float nextExpiryCheck;
+
+    public override void OnEnable()
+    {
+        base.OnEnable();
+        SaltShopService.OnRotationSettingsChanged += OnRotationSettingsChanged;
+    }
+
+    public override void OnDisable()
+    {
+        base.OnDisable();
+        SaltShopService.OnRotationSettingsChanged -= OnRotationSettingsChanged;
+    }
+
+    private void OnRotationSettingsChanged()
+    {
+        if (PhotonNetwork.InRoom && PhotonNetwork.IsMasterClient)
+        {
+            PublishShopState();
+        }
+        else
+        {
+            SaltShopClientState.InvalidateLocal();
+        }
+    }
+
+    /// <summary>
+    /// Rolls the shop over when its window ends (with Debug Mode's 1-second interval that is
+    /// every second): the room's master republishes; offline the local copy is recomputed.
+    /// </summary>
+    private void Update()
+    {
+        if (Time.unscaledTime < nextExpiryCheck)
+        {
+            return;
+        }
+        nextExpiryCheck = Time.unscaledTime + 0.25f;
+
+        if (!SaltShopClientState.IsExpired(System.DateTime.UtcNow))
+        {
+            return;
+        }
+
+        if (PhotonNetwork.InRoom)
+        {
+            if (PhotonNetwork.IsMasterClient)
+            {
+                PublishShopState();
+            }
+        }
+        else
+        {
+            SaltShopClientState.InvalidateLocal();
+        }
+    }
+
     public override void OnJoinedRoom()
     {
         if (PhotonNetwork.IsMasterClient)

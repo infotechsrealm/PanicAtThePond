@@ -49,6 +49,7 @@ public class PasswordPopup : MonoBehaviour
             }
             else
             {
+                PanicAtThePond.Managers.MatchSession.PublishMySid();
                 PhotonNetwork.JoinRoom(targetRoom.Name);
             }
             gameObject.SetActive(false);

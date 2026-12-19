@@ -69,7 +69,7 @@ public class LocalPlayManager : MonoBehaviour
     private static readonly float[] FishPrefabScales =
     {
         1f,
-        1.466667f
+        0.93f // 1.20 fixes item 10: a little smaller than the bass (was 1.466667)
     };
 
     private static readonly string[] TroutAchievementIds =

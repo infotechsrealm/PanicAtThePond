@@ -133,6 +133,16 @@ public class SaltShopUI : MonoBehaviour
     private bool built;
     private bool overlayRebuildQueued;
 
+    // 1.20 fixes, item 7: rarity tooltip, "Already Owned" popup, rotation countdown.
+    private RectTransform rarityTooltip;
+    private TextMeshProUGUI rarityTooltipText;
+    private TextMeshProUGUI countdownText;
+    private string lastCountdown;
+
+    [Header("Rotation countdown (1920x1080 units / screen-normalized anchor)")]
+    public Vector2 CountdownAnchor = new Vector2(0.915f, 0.835f);
+    public float CountdownFontSize = 34f;
+
     public void Open(ShopManager owner)
     {
         shopManager = owner;
@@ -245,12 +255,40 @@ public class SaltShopUI : MonoBehaviour
 
     private void Update()
     {
+        UpdateCountdown();
+
         if (!overlayRebuildQueued)
         {
             return;
         }
         overlayRebuildQueued = false;
         RebuildOverlay();
+    }
+
+    /// <summary>The shop's "new hats in" countdown; Debug Mode shows the same remaining time.</summary>
+    private void UpdateCountdown()
+    {
+        if (!built || overlayRoot == null)
+        {
+            return;
+        }
+
+        if (countdownText == null)
+        {
+            Vector2 size = new Vector2(300f, 96f);
+            RectTransform rect = CreateAnchored("Rotation Countdown", overlayRoot, ClampAnchor(CountdownAnchor, size), size);
+            countdownText = AddText(rect, string.Empty, CountdownFontSize, Color.white, TextAlignmentOptions.Center);
+            countdownText.raycastTarget = false;
+        }
+
+        string text = SaltShopClientState.GetCurrent() == null
+            ? string.Empty
+            : "NEW HATS IN\n" + SaltShopService.FormatCountdown(SaltShopService.TimeUntilNextRotation(System.DateTime.UtcNow));
+        if (text != lastCountdown)
+        {
+            lastCountdown = text;
+            countdownText.text = text;
+        }
     }
 
     private void SetOverlayVisible(bool visible)
@@ -812,10 +850,10 @@ public class SaltShopUI : MonoBehaviour
             return;
         }
 
-        // PDF: the shop offers hats the player does NOT already own. Walk the authority's ordered
-        // rotation and take the first still-locked hats, so owning today's first pick refills the
-        // slot from the rest of the rotation instead of leaving a hole. Only when fewer locked hats
-        // than slots remain do fewer cells show.
+        // 1.20 fixes, item 7: the shelf shows exactly this window's picks. Buying one unlocks it
+        // but leaves it on the shelf (now as "Already Owned") until the rotation changes, and
+        // hats the player already owns can be picked like any other.
+        HideRarityTooltip();
         int slots = Mathf.Clamp(state.visibleSlots, 1, SlotAnchors.Length);
         List<SaltShopState.ShopItem> visible = new List<SaltShopState.ShopItem>();
         foreach (SaltShopState.ShopItem item in state.items)
@@ -824,7 +862,7 @@ public class SaltShopUI : MonoBehaviour
             {
                 break;
             }
-            if (item != null && !CosmeticUnlocks.IsUnlocked(item.id))
+            if (item != null)
             {
                 visible.Add(item);
             }
@@ -838,7 +876,7 @@ public class SaltShopUI : MonoBehaviour
 
         for (int i = 0; i < visible.Count; i++)
         {
-            BuildItemCell(visible[i], SlotAnchors[i]);
+            BuildItemCell(visible[i], SlotAnchors[i], CosmeticUnlocks.IsUnlocked(visible[i].id));
         }
     }
 
@@ -849,7 +887,7 @@ public class SaltShopUI : MonoBehaviour
         AddText(rect, message, 46f, Color.white, TextAlignmentOptions.Center);
     }
 
-    private void BuildItemCell(SaltShopState.ShopItem item, Vector2 slotAnchor)
+    private void BuildItemCell(SaltShopState.ShopItem item, Vector2 slotAnchor, bool owned)
     {
         Sprite coinSprite = Resources.Load<Sprite>(CoinSpriteResource);
         Sprite hatSprite = string.IsNullOrEmpty(item.iconResource) ? null : Resources.Load<Sprite>(item.iconResource);
@@ -873,9 +911,31 @@ public class SaltShopUI : MonoBehaviour
         RectTransform hatRect = CreateAnchored($"Shop Item {item.id}", itemsRoot, slotAnchor, hatSize);
         hatRect.anchoredPosition = hatOffset;
         Image hatImage = AddImage(hatRect, hatSprite, new Color(0.3f, 0.3f, 0.3f));
-        // The hat's rect is mostly transparent padding, so it must not swallow clicks — the PDF has
-        // the player clicking the padlock ("When the player clicks the lock it will display a buy menu").
-        hatImage.raycastTarget = false;
+        // The hat rect is fitted to the visible artwork, so it is a fair hover/click target. Locked
+        // hats open the buy popup from the padlock or the hat; owned hats say "Already Owned".
+        hatImage.raycastTarget = true;
+        string rarity = CosmeticRarity.Describe(item.spawnWeight);
+        string tooltip = owned ? "Already Owned\n" + rarity : rarity;
+        AddHover(hatRect.gameObject, tooltip, slotAnchor);
+        Button hatButton = hatRect.gameObject.AddComponent<Button>();
+        hatButton.targetGraphic = hatImage;
+        hatButton.transition = Selectable.Transition.None;
+        if (owned)
+        {
+            hatButton.onClick.AddListener(() => ShowOwnedPopup(slotAnchor));
+        }
+        else
+        {
+            hatButton.onClick.AddListener(() => ShowBuyPopup(item, slotAnchor));
+        }
+
+        if (owned)
+        {
+            // Owned: drawn normally, no padlock.
+            hatImage.color = Color.white;
+            BuildPriceRow(item, slotAnchor);
+            return;
+        }
 
         // Padlock over the hat while it is locked — this is the buy button.
         Vector2 lockSize;
@@ -889,7 +949,18 @@ public class SaltShopUI : MonoBehaviour
         lockRect.anchoredPosition = lockOffset;
         Image lockImage = AddImage(lockRect, lockSprite, new Color(0.1f, 0.1f, 0.1f, 0.85f));
         lockImage.raycastTarget = true;
+        AddHover(lockRect.gameObject, tooltip, slotAnchor);
 
+        BuildPriceRow(item, slotAnchor);
+
+        Button button = lockRect.gameObject.AddComponent<Button>();
+        button.targetGraphic = lockImage;
+        button.onClick.AddListener(() => ShowBuyPopup(item, slotAnchor));
+    }
+
+    private void BuildPriceRow(SaltShopState.ShopItem item, Vector2 slotAnchor)
+    {
+        Sprite coinSprite = Resources.Load<Sprite>(CoinSpriteResource);
         Vector2 priceSize = new Vector2(190f, 70f);
 
         // The coin sits just left of the price text, measured from the text's left edge, so the two
@@ -904,17 +975,143 @@ public class SaltShopUI : MonoBehaviour
 
         RectTransform priceRect = CreateAnchored("Price", itemsRoot,
             ClampAnchor(AnchorPlusOffset(slotAnchor, ItemPriceOffset), priceSize), priceSize);
-        AddText(priceRect, item.price.ToString(), ItemPriceFontSize, Color.white, TextAlignmentOptions.Left);
+        AddText(priceRect, item.price.ToString(), ItemPriceFontSize, Color.white, TextAlignmentOptions.Left).raycastTarget = false;
+    }
 
-        Button button = lockRect.gameObject.AddComponent<Button>();
-        button.targetGraphic = lockImage;
-        button.onClick.AddListener(() => ShowBuyPopup(item, slotAnchor));
+    // ---------- rarity tooltip ----------
+
+    private void AddHover(GameObject target, string text, Vector2 slotAnchor)
+    {
+        UnityEngine.EventSystems.EventTrigger trigger = target.GetComponent<UnityEngine.EventSystems.EventTrigger>()
+            ?? target.AddComponent<UnityEngine.EventSystems.EventTrigger>();
+        UnityEngine.EventSystems.EventTrigger.Entry enter = new UnityEngine.EventSystems.EventTrigger.Entry
+        {
+            eventID = UnityEngine.EventSystems.EventTriggerType.PointerEnter
+        };
+        enter.callback.AddListener(_ => ShowRarityTooltip(text, slotAnchor));
+        UnityEngine.EventSystems.EventTrigger.Entry exit = new UnityEngine.EventSystems.EventTrigger.Entry
+        {
+            eventID = UnityEngine.EventSystems.EventTriggerType.PointerExit
+        };
+        exit.callback.AddListener(_ => HideRarityTooltip());
+        trigger.triggers.Add(enter);
+        trigger.triggers.Add(exit);
+    }
+
+    /// <summary>Small, clean tooltip under the hat (item 7: no permanent text under the hats).</summary>
+    private void ShowRarityTooltip(string text, Vector2 slotAnchor)
+    {
+        if (overlayRoot == null)
+        {
+            return;
+        }
+
+        if (rarityTooltip == null)
+        {
+            rarityTooltip = CreateAnchored("Rarity Tooltip", overlayRoot, new Vector2(0.5f, 0.5f), new Vector2(420f, 70f));
+            Image backing = rarityTooltip.gameObject.AddComponent<Image>();
+            backing.color = new Color(0.08f, 0.1f, 0.16f, 0.88f);
+            backing.raycastTarget = false;
+            RectTransform textRect = CreateStretched("Text", rarityTooltip);
+            textRect.offsetMin = new Vector2(14f, 6f);
+            textRect.offsetMax = new Vector2(-14f, -6f);
+            rarityTooltipText = AddText(textRect, string.Empty, 30f, Color.white, TextAlignmentOptions.Center);
+            rarityTooltipText.raycastTarget = false;
+            rarityTooltipText.enableAutoSizing = true;
+            rarityTooltipText.fontSizeMin = 16f;
+            rarityTooltipText.fontSizeMax = 30f;
+        }
+
+        bool twoLines = text.Contains("\n");
+        Vector2 size = new Vector2(420f, twoLines ? 96f : 58f);
+        rarityTooltip.sizeDelta = size;
+        Vector2 anchor = ClampAnchor(AnchorPlusOffset(slotAnchor, new Vector2(0f, -HatContentHeight * 0.5f - size.y * 0.5f - 18f)), size);
+        rarityTooltip.anchorMin = anchor;
+        rarityTooltip.anchorMax = anchor;
+        rarityTooltip.anchoredPosition = Vector2.zero;
+        rarityTooltipText.text = text;
+        rarityTooltip.gameObject.SetActive(true);
+        rarityTooltip.SetAsLastSibling();
+        if (buyPopup != null && buyPopup.activeSelf)
+        {
+            buyPopup.transform.SetAsLastSibling();
+        }
+    }
+
+    private void HideRarityTooltip()
+    {
+        if (rarityTooltip != null)
+        {
+            rarityTooltip.gameObject.SetActive(false);
+        }
     }
 
     // ---------- purchase flow ----------
 
+    /// <summary>The same white popup, saying "Already Owned"; nothing is charged.</summary>
+    private void ShowOwnedPopup(Vector2 slotAnchor)
+    {
+        if (buyPopup == null)
+        {
+            return;
+        }
+
+        pendingPurchase = null;
+        purchaseInFlight = false;
+        SetPopupMode(true);
+        buyPopup.SetActive(true);
+        PositionBuyPopupOver(slotAnchor);
+        buyPopup.transform.SetAsLastSibling();
+    }
+
+    /// <summary>Switches the popup between BUY? (price, YES/NO) and ALREADY OWNED (OK).</summary>
+    private void SetPopupMode(bool alreadyOwned)
+    {
+        RectTransform popup = (RectTransform)buyPopup.transform;
+        TextMeshProUGUI title = FindTextOn(popup, "Title");
+        if (title != null)
+        {
+            title.text = alreadyOwned ? "ALREADY OWNED" : "BUY?";
+            title.enableAutoSizing = true;
+            title.fontSizeMax = 62f;
+            title.fontSizeMin = 24f;
+        }
+
+        foreach (string part in new[] { "Coin", "Price", "Yes Button", "Status" })
+        {
+            RectTransform child = FindDescendant(popup, part);
+            if (child != null) child.gameObject.SetActive(!alreadyOwned);
+        }
+
+        RectTransform no = FindDescendant(popup, "No Button");
+        if (no != null)
+        {
+            TextMeshProUGUI label = no.GetComponentInChildren<TextMeshProUGUI>(true);
+            if (label != null) label.text = alreadyOwned ? "OK" : "NO";
+            RectTransform noRect = no;
+            if (!noAnchorCached)
+            {
+                noAnchorCached = true;
+                noButtonAnchor = noRect.anchorMin;
+            }
+            Vector2 a = alreadyOwned ? new Vector2(0.5f, noButtonAnchor.y) : noButtonAnchor;
+            noRect.anchorMin = a;
+            noRect.anchorMax = a;
+        }
+    }
+
+    private bool noAnchorCached;
+    private Vector2 noButtonAnchor;
+
     private void ShowBuyPopup(SaltShopState.ShopItem item, Vector2 slotAnchor)
     {
+        if (CosmeticUnlocks.IsUnlocked(item.id))
+        {
+            ShowOwnedPopup(slotAnchor);
+            return;
+        }
+
+        SetPopupMode(false);
         pendingPurchase = item;
         purchaseInFlight = false;
         if (buyPriceText != null)
@@ -960,6 +1157,12 @@ public class SaltShopUI : MonoBehaviour
         if (pendingPurchase == null || purchaseInFlight)
         {
             return;
+        }
+
+        if (CosmeticUnlocks.IsUnlocked(pendingPurchase.id))
+        {
+            ShowOwnedPopup(PendingAnchorFallback());
+            return; // never charge for a hat the player already owns
         }
 
         if (PlayFabManager.Instance == null || !PlayFabManager.Instance.IsLoggedIn)
@@ -1013,6 +1216,12 @@ public class SaltShopUI : MonoBehaviour
                 SetBuyStatus("PURCHASE FAILED");
             });
         });
+    }
+
+    private Vector2 PendingAnchorFallback()
+    {
+        RectTransform popupRect = (RectTransform)buyPopup.transform;
+        return popupRect.anchorMin;
     }
 
     private void SetBuyStatus(string message)

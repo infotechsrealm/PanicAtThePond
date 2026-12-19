@@ -258,6 +258,7 @@ public class MashPhaseManager : MonoBehaviourPunCallbacks
             if (fishermanController != null)
             {
                 fishermanController.catchadFish++;
+                if (GameManager.Instance.isFisherMan) GameManager.Instance.PublishFishermanState(fishermanController.worms);
                 
                 if (GameManager.Instance.isFisherMan) 
                 {
@@ -313,6 +314,7 @@ public class MashPhaseManager : MonoBehaviourPunCallbacks
             if (fishermanController != null)
             {
                 fishermanController.catchadFish++;
+                if (GameManager.Instance.isFisherMan) GameManager.Instance.PublishFishermanState(fishermanController.worms);
                 
                 if (GameManager.Instance.isFisherMan) 
                 {

@@ -274,6 +274,8 @@ public class CoustomeRoomManager : MonoBehaviourPunCallbacks
                 CustomRoomPropertiesForLobby = new string[] { "pwd", "region" } // Make region visible in lobby
             };
 
+            MatchSession.PublishMySid();
+
             PhotonNetwork.CreateRoom(roomName, options, TypedLobby.Default);
         }
         else
@@ -296,6 +298,8 @@ public class CoustomeRoomManager : MonoBehaviourPunCallbacks
                 CustomRoomProperties = customProperties,
                 CustomRoomPropertiesForLobby = new string[] { "pwd", "region" } // Make region visible in lobby
             };
+
+            MatchSession.PublishMySid();
 
             PhotonNetwork.CreateRoom(roomName, options, TypedLobby.Default);
         }
@@ -329,6 +333,7 @@ public class CoustomeRoomManager : MonoBehaviourPunCallbacks
                 return;
             }
         }
+        MatchSession.PublishMySid();
         PhotonNetwork.JoinRoom(selectedRoom.Name);
     }
 
@@ -383,6 +388,8 @@ public class CoustomeRoomManager : MonoBehaviourPunCallbacks
 
         joinRoomName = null;
 
+        MatchSession.PublishMySid();
+
         PhotonNetwork.JoinRoom(roomName);
     }
 
@@ -422,6 +429,22 @@ public class CoustomeRoomManager : MonoBehaviourPunCallbacks
 
     public override void OnJoinedRoom()
     {
+        MatchSession.PublishMySid();
+
+        // The room is in the middle of a match: Photon's scene sync is already loading the Play
+        // scene for us, and GameManager spawns us straight into the round. Showing the lobby here
+        // (as it always did) is what put stale fish and worms on top of the lobby menu.
+        if (MatchSession.IsInGame)
+        {
+            // MatchSessionCallbacks has already restored the match state for this join.
+            if (PasswordPopup.Instance != null)
+            {
+                Destroy(PasswordPopup.Instance.gameObject);
+            }
+            Debug.Log($"[CoustomeRoomManager] Joined '{PhotonNetwork.CurrentRoom.Name}' mid-match - going straight into the game.");
+            return;
+        }
+
         GS.Instance.DestroyPreloder();
         GS.Instance.LoadScoreSystemSettingsFromPhotonRoomProperties();
 
@@ -483,8 +506,8 @@ public class CoustomeRoomManager : MonoBehaviourPunCallbacks
         if (PhotonNetwork.IsMasterClient)
         {
             GS.Instance.BroadcastScoreSystemSettingsIfHost();
-            PhotonNetwork.CurrentRoom.MaxPlayers = PhotonNetwork.CurrentRoom.PlayerCount;
-            if (PhotonNetwork.CurrentRoom.PlayerCount >= PhotonNetwork.CurrentRoom.MaxPlayers)
+            // The room keeps its lobby size during the match (it used to shrink to the players
+            // present), so players can join a game in progress while a slot is free.
             {
                 photonView.RPC(nameof(GeneratePreloder), RpcTarget.All);
 
@@ -493,6 +516,7 @@ public class CoustomeRoomManager : MonoBehaviourPunCallbacks
                     PhotonNetwork.NetworkingClient.LoadBalancingPeer.DisconnectTimeout = 45000;
                 }
 
+                MatchSession.OnMasterLoadingPlay();
                 PhotonNetwork.LoadLevel("Play");
                 PhotonNetwork.SendAllOutgoingCommands(); // send it now
             }
@@ -542,6 +566,8 @@ public class CoustomeRoomManager : MonoBehaviourPunCallbacks
 
     public override void OnCreatedRoom()
     {
+        // The creator is the match host: if they leave mid-match the match ends for everyone.
+        MatchSession.Set(new Hashtable { [MatchSession.HostSidKey] = MatchSession.MySid, [MatchSession.InGameKey] = false });
         Debug.Log("Room Created: " + PhotonNetwork.CurrentRoom.Name +
                   " | MaxPlayers: " + PhotonNetwork.CurrentRoom.MaxPlayers);
     }

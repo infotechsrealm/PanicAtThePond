@@ -249,6 +249,7 @@ public class HostLobby : MonoBehaviourPunCallbacks
         troutSpeedInput = FindInput(allInputs, TroutSpeedFieldName);
         goldenFishBonusInput = FindInput(allInputs, GoldenFishBonusFieldName);
         CreateAdditionalDebugInputs(allInputs);
+        CreatePage2Extras(allInputs);
 
         scoreInputs.Clear();
         TryRegisterInput(fishermanWinInput);
@@ -267,6 +268,10 @@ public class HostLobby : MonoBehaviourPunCallbacks
         TryRegisterInput(goldenFishSpeedInput);
         TryRegisterInput(troutSpeedInput);
         TryRegisterInput(goldenFishBonusInput);
+        foreach (ExtraField extra in extraFields)
+        {
+            TryRegisterInput(extra.input);
+        }
 
         CreateScoreResetButton();
         InitializeScoreSystemPages();
@@ -302,7 +307,12 @@ public class HostLobby : MonoBehaviourPunCallbacks
         GS.Instance.scoreSystemSettings.goldenFishSpeed = ReadInputValue(goldenFishSpeedInput);
         GS.Instance.scoreSystemSettings.troutSpeed = ReadInputValue(troutSpeedInput);
         GS.Instance.scoreSystemSettings.goldenFishBonusPoints = ReadInputValue(goldenFishBonusInput);
+        foreach (ExtraField extra in extraFields)
+        {
+            if (extra.input != null) extra.set(GS.Instance.scoreSystemSettings, ReadInputValue(extra.input));
+        }
         GS.Instance.scoreSystemSettings.FillBlankValuesWithDefaults();
+        RefreshJunkChanceText();
 
         GS.Instance.BroadcastScoreSystemSettingsIfHost();
     }
@@ -334,8 +344,13 @@ public class HostLobby : MonoBehaviourPunCallbacks
         WriteInputValue(goldenFishSpeedInput, GS.Instance.scoreSystemSettings.goldenFishSpeed);
         WriteInputValue(troutSpeedInput, GS.Instance.scoreSystemSettings.troutSpeed);
         WriteInputValue(goldenFishBonusInput, GS.Instance.scoreSystemSettings.goldenFishBonusPoints);
+        foreach (ExtraField extra in extraFields)
+        {
+            WriteInputValue(extra.input, extra.get(GS.Instance.scoreSystemSettings));
+        }
 
         suppressScoreInputCallbacks = false;
+        RefreshJunkChanceText();
     }
 
     private void UpdateScoreInputInteractivity()
@@ -742,6 +757,18 @@ public class HostLobby : MonoBehaviourPunCallbacks
                 new Vector3(WorldCenter(depletionInput).x, boxTop + gap + textHeight * 0.5f, 0f));
         }
 
+        // Page 1 (item 21): the "Fisherman" row label sat on the fish headings' line; level it
+        // with the fisherman's own white boxes.
+        TextMeshProUGUI fishermanLabel = labels.FirstOrDefault(label => NormalizeInputName(label.text) == "Fisherman");
+        RectTransform fishermanBox = fishermanWinInput != null ? fishermanWinInput.transform as RectTransform : null;
+        if (fishermanLabel != null && fishermanBox != null)
+        {
+            Vector3 at = WorldCenter(fishermanLabel.rectTransform);
+            MoveCenterTo(fishermanLabel.rectTransform, new Vector3(at.x, WorldCenter(fishermanBox).y, 0f));
+        }
+
+        LayoutPage2Extras();
+
         // Page 2: the bass label sat below its box; put it level with it.
         RectTransform bassInput = bassSpeedInput != null ? bassSpeedInput.transform as RectTransform : null;
         if (bassLabel != null && bassInput != null)
@@ -749,6 +776,289 @@ public class HostLobby : MonoBehaviourPunCallbacks
             Vector3 label = WorldCenter(bassLabel.rectTransform);
             MoveCenterTo(bassLabel.rectTransform, new Vector3(label.x, WorldCenter(bassInput).y, 0f));
         }
+    }
+
+
+    // =====================================================================================
+    // Page 2 additions (client feedback 1.20, items 7, 11-14, 17 and the verification list)
+    // =====================================================================================
+
+    private sealed class ExtraField
+    {
+        public string label;
+        public TMP_InputField input;
+        public TextMeshProUGUI labelText;
+        public System.Func<ScoreSystemSettings, string> get;
+        public System.Action<ScoreSystemSettings, string> set;
+        public Vector2 at; // centre of the box, 1920x1080 screen units from the top-left
+    }
+
+    private readonly List<ExtraField> extraFields = new List<ExtraField>();
+    private TextMeshProUGUI junkChanceText;
+    private TextMeshProUGUI junkHeader;
+    private TextMeshProUGUI shopHeader;
+    private TextMeshProUGUI shopIntervalLabel;
+    private TMP_InputField shopIntervalInput;
+    private Button shopUnitButton;
+    private TextMeshProUGUI shopUnitText;
+    private TextMeshProUGUI shopCountdownLabel;
+    private TextMeshProUGUI shopCountdownText;
+    private Button shopResetTimerButton;
+    private int shopIntervalUnit = 2; // 0 = seconds, 1 = minutes, 2 = hours
+    private static readonly string[] ShopUnitNames = { "SEC", "MIN", "HRS" };
+    private static readonly double[] ShopUnitSeconds = { 1.0, 60.0, 3600.0 };
+
+    // Left column: the fish and fisherman settings. Right: junk spawning and the shop rotation.
+    private const float LeftBoxX = 647f;
+    private const float JunkBoxX = 1250f;
+    private const float ShopBoxX = 1640f;
+
+    private void CreatePage2Extras(List<TMP_InputField> allInputs)
+    {
+        if (scoreSecondPage == null || wormSpawnRateInput == null || extraFields.Count > 0)
+        {
+            return;
+        }
+
+        AddExtra("Worms Per Player", "WormsPerPlayer_InputField", new Vector2(LeftBoxX, 410f),
+            x => x.wormsPerPlayer, (x, v) => x.wormsPerPlayer = v, allInputs);
+        AddExtra("Vertical Swim Speed", "VerticalSwimSpeed_InputField", new Vector2(LeftBoxX, 490f),
+            x => x.verticalSwimSpeed, (x, v) => x.verticalSwimSpeed = v, allInputs);
+        AddExtra("Snagging Escape Timer", "SnagEscapeTimer_InputField", new Vector2(LeftBoxX, 570f),
+            x => x.snagEscapeTimer, (x, v) => x.snagEscapeTimer = v, allInputs);
+        AddExtra("Base Reeling Speed", "BaseReelSpeed_InputField", new Vector2(LeftBoxX, 650f),
+            x => x.baseReelSpeed, (x, v) => x.baseReelSpeed = v, allInputs);
+        AddExtra("Right-Click Speed Boost", "ReelBoost_InputField", new Vector2(LeftBoxX, 730f),
+            x => x.reelBoost, (x, v) => x.reelBoost = v, allInputs);
+
+        AddExtra("Junk Spawn Interval (sec)", "JunkSpawnInterval_InputField", new Vector2(JunkBoxX, 300f),
+            x => x.junkSpawnInterval, (x, v) => x.junkSpawnInterval = v, allInputs);
+        AddExtra("Junk Spawn Threshold (/100)", "JunkSpawnThreshold_InputField", new Vector2(JunkBoxX, 385f),
+            x => x.junkSpawnThreshold, (x, v) => x.junkSpawnThreshold = v, allInputs);
+        AddExtra("Maximum Junk Count", "JunkMaxCount_InputField", new Vector2(JunkBoxX, 555f),
+            x => x.junkMaxCount, (x, v) => x.junkMaxCount = v, allInputs);
+
+        junkHeader = CreatePage2Text("Junk Spawning", 46f, TextAlignmentOptions.Center, new Vector2(1060f, 215f), new Vector2(520f, 60f));
+        junkChanceText = CreatePage2Text(string.Empty, 34f, TextAlignmentOptions.Center, new Vector2(1060f, 470f), new Vector2(520f, 56f));
+
+        // Shop Rotation: local to this install, for testing the rotation without waiting a day.
+        shopHeader = CreatePage2Text("Shop Rotation", 46f, TextAlignmentOptions.Center, new Vector2(1560f, 215f), new Vector2(380f, 60f));
+        shopIntervalLabel = CreatePage2Text("Rotation Interval", 34f, TextAlignmentOptions.Center, new Vector2(1560f, 280f), new Vector2(380f, 50f));
+        shopIntervalInput = CreateScoreInput("ShopRotationInterval_InputField", wormSpawnRateInput, Vector2.zero, "24", allInputs);
+        shopIntervalInput.contentType = TMP_InputField.ContentType.DecimalNumber;
+        shopIntervalInput.onEndEdit.AddListener(_ => ApplyShopInterval());
+        shopUnitButton = CreatePage2Button("ShopRotationUnit_Button", "HRS", new Vector2(30f, 18f), out shopUnitText, CycleShopUnit);
+        shopCountdownLabel = CreatePage2Text("Time Until Next Rotation", 30f, TextAlignmentOptions.Center, new Vector2(1560f, 440f), new Vector2(400f, 50f));
+        shopCountdownText = CreatePage2Text("--:--:--", 44f, TextAlignmentOptions.Center, new Vector2(1560f, 495f), new Vector2(380f, 60f));
+        shopResetTimerButton = CreatePage2Button("ShopRotationReset_Button", "Reset Timer", new Vector2(95f, 20f), out _, () =>
+        {
+            SaltShopService.ResetRotationTimer();
+        });
+
+        ShowShopInterval();
+        shopCountdownText.gameObject.AddComponent<ShopRotationCountdownLabel>();
+    }
+
+    private void AddExtra(string label, string objectName, Vector2 at,
+        System.Func<ScoreSystemSettings, string> get, System.Action<ScoreSystemSettings, string> set,
+        List<TMP_InputField> allInputs)
+    {
+        TMP_InputField input = CreateScoreInput(objectName, wormSpawnRateInput, Vector2.zero, get(new ScoreSystemSettings()), allInputs);
+        if (input == null)
+        {
+            return;
+        }
+        input.contentType = TMP_InputField.ContentType.DecimalNumber;
+        bool junk = at.x > LeftBoxX + 1f;
+        TextMeshProUGUI labelText = CreatePage2Text(label, junk ? 32f : 38f, TextAlignmentOptions.Right, Vector2.zero, new Vector2(430f, 56f));
+        extraFields.Add(new ExtraField { label = label, input = input, labelText = labelText, get = get, set = set, at = at });
+    }
+
+    /// <summary>A label in the page's own cyan style, a child of page 2.</summary>
+    private TextMeshProUGUI CreatePage2Text(string text, float size, TextAlignmentOptions alignment, Vector2 at, Vector2 box)
+    {
+        TextMeshProUGUI template = ScoreUI.GetComponentsInChildren<TextMeshProUGUI>(true)
+            .FirstOrDefault(label => NormalizeInputName(label.text) == "Worm Spawn Rate");
+        GameObject go = new GameObject("Debug_" + (string.IsNullOrEmpty(text) ? "Text" : text), typeof(RectTransform), typeof(TextMeshProUGUI));
+        go.transform.SetParent(scoreSecondPage.transform, false);
+        TextMeshProUGUI label = go.GetComponent<TextMeshProUGUI>();
+        if (template != null)
+        {
+            label.font = template.font;
+            label.color = template.color;
+        }
+        label.text = text;
+        label.enableAutoSizing = true;
+        label.fontSizeMax = size;
+        label.fontSizeMin = 14f;
+        label.alignment = alignment;
+        label.textWrappingMode = TextWrappingModes.NoWrap;
+        label.raycastTarget = false;
+        label.rectTransform.sizeDelta = box;
+        page2TextPositions[label] = at;
+        return label;
+    }
+
+    private readonly Dictionary<TextMeshProUGUI, Vector2> page2TextPositions = new Dictionary<TextMeshProUGUI, Vector2>();
+
+    private Button CreatePage2Button(string name, string text, Vector2 size, out TextMeshProUGUI labelOut, UnityEngine.Events.UnityAction onClick)
+    {
+        GameObject go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+        go.transform.SetParent(scoreSecondPage.transform, false);
+        RectTransform rect = (RectTransform)go.transform;
+        rect.sizeDelta = size;
+        rect.localScale = Vector3.one * 4f; // the same build as the Reset button
+        Image image = go.GetComponent<Image>();
+        image.color = new Color(0.05f, 0.45f, 0.55f, 0.85f);
+        Button button = go.GetComponent<Button>();
+        button.targetGraphic = image;
+        button.onClick.AddListener(onClick);
+
+        GameObject labelObject = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI));
+        labelObject.transform.SetParent(go.transform, false);
+        RectTransform labelRect = (RectTransform)labelObject.transform;
+        labelRect.anchorMin = Vector2.zero;
+        labelRect.anchorMax = Vector2.one;
+        labelRect.offsetMin = labelRect.offsetMax = Vector2.zero;
+        TextMeshProUGUI label = labelObject.GetComponent<TextMeshProUGUI>();
+        label.text = text;
+        label.alignment = TextAlignmentOptions.Center;
+        label.enableAutoSizing = true;
+        label.fontSizeMax = 12f;
+        label.fontSizeMin = 6f;
+        label.color = Color.white;
+        TextMeshProUGUI font = ScoreUI.GetComponentsInChildren<TextMeshProUGUI>(true)
+            .FirstOrDefault(t => NormalizeInputName(t.text).Equals("score system", System.StringComparison.OrdinalIgnoreCase));
+        if (font != null) label.font = font.font;
+        labelOut = label;
+        return button;
+    }
+
+    /// <summary>Screen position (1920x1080, from the top-left) to a world point on this canvas.</summary>
+    private Vector3 Page2World(Vector2 at)
+    {
+        RectTransform root = ScoreUI.transform as RectTransform;
+        Canvas canvas = root.GetComponentInParent<Canvas>();
+        RectTransform canvasRect = canvas.rootCanvas.transform as RectTransform;
+        Vector3[] c = new Vector3[4];
+        canvasRect.GetWorldCorners(c); // 0 = bottom-left, 2 = top-right
+        float u = at.x / 1920f;
+        float v = 1f - at.y / 1080f;
+        return new Vector3(Mathf.Lerp(c[0].x, c[2].x, u), Mathf.Lerp(c[0].y, c[2].y, v), 0f);
+    }
+
+    private void LayoutPage2Extras()
+    {
+        if (extraFields.Count == 0 || scoreSecondPage == null)
+        {
+            return;
+        }
+
+        RectTransform template = wormSpawnRateInput.transform as RectTransform;
+        TextMeshProUGUI[] labels = ScoreUI.GetComponentsInChildren<TextMeshProUGUI>(true);
+        TextMeshProUGUI wormLabel = labels.FirstOrDefault(label => NormalizeInputName(label.text) == "Worm Spawn Rate");
+        TextMeshProUGUI bassLabel = labels.FirstOrDefault(label => NormalizeInputName(label.text) == "Bass Speed");
+        float boxWidthWorld = WorldSize(template).x;
+
+        // The two settings that were already on this page move up to start the left column.
+        PlaceRow(wormSpawnRateInput, wormLabel, new Vector2(LeftBoxX, 250f), boxWidthWorld);
+        PlaceRow(bassSpeedInput, bassLabel, new Vector2(LeftBoxX, 330f), boxWidthWorld);
+
+        foreach (ExtraField extra in extraFields)
+        {
+            RectTransform box = extra.input.transform as RectTransform;
+            box.sizeDelta = template.sizeDelta;
+            PlaceRow(extra.input, extra.labelText, extra.at, boxWidthWorld);
+        }
+
+        foreach (KeyValuePair<TextMeshProUGUI, Vector2> pair in page2TextPositions)
+        {
+            if (pair.Value != Vector2.zero)
+            {
+                MoveCenterTo(pair.Key.rectTransform, Page2World(pair.Value));
+            }
+        }
+
+        if (shopIntervalInput != null)
+        {
+            RectTransform box = shopIntervalInput.transform as RectTransform;
+            box.sizeDelta = template.sizeDelta;
+            MoveCenterTo(box, Page2World(new Vector2(1495f, 350f)));
+            MoveCenterTo((RectTransform)shopUnitButton.transform, Page2World(new Vector2(1630f, 350f)));
+            MoveCenterTo((RectTransform)shopResetTimerButton.transform, Page2World(new Vector2(1560f, 590f)));
+        }
+    }
+
+    /// <summary>Box centred at <paramref name="at"/>; its label right-aligned just left of it.</summary>
+    private void PlaceRow(TMP_InputField input, TextMeshProUGUI label, Vector2 at, float boxWidthWorld)
+    {
+        if (input == null)
+        {
+            return;
+        }
+
+        Vector3 boxCenter = Page2World(at);
+        MoveCenterTo(input.transform as RectTransform, boxCenter);
+        if (label != null)
+        {
+            label.alignment = TextAlignmentOptions.Right;
+            label.textWrappingMode = TextWrappingModes.NoWrap;
+            float labelWidthWorld = WorldSize(label.rectTransform).x;
+            float gap = boxWidthWorld * 0.25f;
+            MoveCenterTo(label.rectTransform, new Vector3(boxCenter.x - boxWidthWorld * 0.5f - gap - labelWidthWorld * 0.5f, boxCenter.y, 0f));
+        }
+    }
+
+    private static Vector2 WorldSize(RectTransform rect)
+    {
+        Vector3[] c = new Vector3[4];
+        rect.GetWorldCorners(c);
+        return new Vector2(c[2].x - c[0].x, c[2].y - c[0].y);
+    }
+
+    /// <summary>"Junk Spawn Chance": the share of 1-100 rolls at or above the threshold.</summary>
+    private void RefreshJunkChanceText()
+    {
+        if (junkChanceText == null || GS.Instance == null || GS.Instance.scoreSystemSettings == null)
+        {
+            return;
+        }
+        junkChanceText.text = "Junk Spawn Chance: " + GS.Instance.scoreSystemSettings.GetJunkSpawnChancePercent() + "%";
+    }
+
+    private void CycleShopUnit()
+    {
+        shopIntervalUnit = (shopIntervalUnit + 1) % ShopUnitNames.Length;
+        if (shopUnitText != null) shopUnitText.text = ShopUnitNames[shopIntervalUnit];
+        ApplyShopInterval();
+    }
+
+    private void ApplyShopInterval()
+    {
+        if (shopIntervalInput == null)
+        {
+            return;
+        }
+
+        if (!double.TryParse(shopIntervalInput.text.Trim(), out double value) || value <= 0)
+        {
+            ShowShopInterval();
+            return;
+        }
+
+        double seconds = System.Math.Max(1.0, value * ShopUnitSeconds[shopIntervalUnit]);
+        // 24 hours is the normal shop: store no override at all, so the public rotation is untouched.
+        SaltShopService.SetIntervalOverride(System.Math.Abs(seconds - 86400.0) < 0.5 ? 0 : seconds);
+    }
+
+    private void ShowShopInterval()
+    {
+        double seconds = SaltShopService.IntervalSeconds;
+        if (seconds % 3600.0 == 0) shopIntervalUnit = 2;
+        else if (seconds % 60.0 == 0) shopIntervalUnit = 1;
+        else shopIntervalUnit = 0;
+        if (shopIntervalInput != null) shopIntervalInput.text = (seconds / ShopUnitSeconds[shopIntervalUnit]).ToString("0.##");
+        if (shopUnitText != null) shopUnitText.text = ShopUnitNames[shopIntervalUnit];
     }
 
     private static Vector3 WorldCenter(RectTransform rectTransform)
@@ -823,6 +1133,33 @@ public class HostLobby : MonoBehaviourPunCallbacks
         if (input.text != safeValue)
         {
             input.text = safeValue;
+        }
+    }
+}
+
+
+/// <summary>Debug Mode's "Time Until Next Rotation": the same clock The Salty Shop shows.</summary>
+public class ShopRotationCountdownLabel : MonoBehaviour
+{
+    private TextMeshProUGUI label;
+    private string last;
+
+    private void Awake()
+    {
+        label = GetComponent<TextMeshProUGUI>();
+    }
+
+    private void Update()
+    {
+        if (label == null)
+        {
+            return;
+        }
+        string text = SaltShopService.FormatCountdown(SaltShopService.TimeUntilNextRotation(System.DateTime.UtcNow));
+        if (text != last)
+        {
+            last = text;
+            label.text = text;
         }
     }
 }

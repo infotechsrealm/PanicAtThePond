@@ -37,10 +37,39 @@ public class Hook : MonoBehaviourPunCallbacks
     internal bool hasWorm = false;
     private bool isReturning = false,isComming = true;
 
+    public bool IsReturning => isReturning;
+    public bool IsComing => isComming;
+    /// <summary>Current reeling speed (base plus any active boost), for tests and debugging.</summary>
+    public float ReelSpeedNow => CurrentReelSpeed();
+
     public float minDistance = 2f;   // Minimum hook drop distance
     public float maxDistance = 15f;  // Maximum hook drop distance
 
     public static Hook Instance;
+
+    /// <summary>Width of the fishing line in world units.</summary>
+    public const float LineWidth = 0.035f;
+
+    /// <summary>
+    /// The hook's pointed tip in hook-local units, measured from Hook.jpg (625 PPU, pivot at the
+    /// eye): the top of the point on the left of the bend. Snagging only counts this point.
+    /// </summary>
+    public static readonly Vector3 TipLocal = new Vector3(-0.232f, -0.298f, 0f);
+
+    /// <summary>How long one right-click reeling boost lasts, in seconds.</summary>
+    public const float ReelBoostDuration = 0.35f;
+
+    private Coroutine returnRoutine;
+    private float boostUntil;
+
+    /// <summary>World position of the hook's pointed tip.</summary>
+    public Vector3 TipWorld => transform.TransformPoint(TipLocal);
+
+    /// <summary>True while the hook is in the water and visible.</summary>
+    public bool IsOut => transform.localScale != Vector3.zero;
+
+    /// <summary>True while a fish is hanging on this hook.</summary>
+    public bool HasFish => wormParent != null && wormParent.GetComponentInChildren<FishController>() != null;
 
     [SerializeField] private AudioSource hookBack;
 
@@ -79,8 +108,9 @@ public class Hook : MonoBehaviourPunCallbacks
             lineRenderer = gameObject.AddComponent<LineRenderer>();
 
         lineRenderer.positionCount = 2;
-        lineRenderer.startWidth = 0.05f;
-        lineRenderer.endWidth = 0.05f;
+        // 1.20 fixes, item 15: a little thinner (was 0.05), still clearly visible.
+        lineRenderer.startWidth = LineWidth;
+        lineRenderer.endWidth = LineWidth;
         lineRenderer.useWorldSpace = true;
         
         // Setup material and color once in Start
@@ -130,6 +160,15 @@ public class Hook : MonoBehaviourPunCallbacks
 
         Vector3 actualRodTipPosition = GetRodTipPosition(rodTip);
         DrawFishingLine(actualRodTipPosition, GetHookLineEndPosition());
+
+        // 1.20 fixes, item 14: a right-click while the hook is already coming up gives a short
+        // upward speed boost. Boosts never stack: clicks during an active boost do nothing.
+        bool wasReturning = isReturning;
+        if (Input.GetMouseButtonDown(1) && wasReturning
+            && (GameManager.Instance.isFisherMan || PhotonNetwork.IsMasterClient))
+        {
+            TryReelBoost();
+        }
 
         if (Input.GetMouseButtonDown(1))
         {
@@ -264,12 +303,82 @@ public class Hook : MonoBehaviourPunCallbacks
     [PunRPC]
     public void LoadReturnToRod()
     {
-        StartCoroutine(ReturnToRod());
+        StartReturn();
     }
 
     public void LoadReturnToRod_Mirror()
     {
-        StartCoroutine(ReturnToRod());
+        StartReturn();
+    }
+
+    private void StartReturn()
+    {
+        if (isReturning)
+        {
+            return;
+        }
+        returnRoutine = StartCoroutine(ReturnToRod());
+    }
+
+    /// <summary>Starts a boost unless one is already running (they never stack or extend).</summary>
+    public void TryReelBoost()
+    {
+        if (!isReturning || Time.time < boostUntil)
+        {
+            return;
+        }
+        boostUntil = Time.time + ReelBoostDuration;
+    }
+
+    /// <summary>Upward reeling speed right now: Debug Mode's base speed, plus the boost if active.</summary>
+    private float CurrentReelSpeed()
+    {
+        ScoreSystemSettings settings = GS.Instance != null ? GS.Instance.scoreSystemSettings : null;
+        float baseSpeed = settings != null ? settings.GetBaseReelSpeed() : ScoreSystemSettings.DefaultBaseReelSpeed;
+        float boost = settings != null ? settings.GetReelBoost() : ScoreSystemSettings.DefaultReelBoost;
+        return baseSpeed + (Time.time < boostUntil ? boost : 0f);
+    }
+
+    /// <summary>
+    /// 1.20 fixes, item 13: a fish was snagged by the rising hook. The hook stops where it is and
+    /// the fight starts, exactly as if the fish had bitten.
+    /// </summary>
+    [PunRPC]
+    public void SnagStopRPC(Vector3 snaggedTipAt)
+    {
+        StopReelingForSnag(snaggedTipAt);
+    }
+
+    /// <param name="snaggedTipAt">Where the fish's side saw the point touch it. The reel keeps
+    /// running until this message arrives, so the hook is pulled back to that spot: otherwise it
+    /// stops a little above the fish it snagged.</param>
+    public void StopReelingForSnag(Vector3? snaggedTipAt = null)
+    {
+        if (!isReturning)
+        {
+            return;
+        }
+
+        if (returnRoutine != null)
+        {
+            StopCoroutine(returnRoutine);
+            returnRoutine = null;
+        }
+        isReturning = false;
+        boostUntil = 0f;
+        if (hookBack != null) hookBack.Stop();
+        if (snaggedTipAt.HasValue)
+        {
+            transform.position += snaggedTipAt.Value - TipWorld;
+        }
+
+        if (fishermanController != null)
+        {
+            fishermanController.OnFishGoatAnimation(false);
+            fishermanController.OnCryingAnimation(false);
+            fishermanController.OnFightAnimation(true);
+        }
+        Debug.Log("[Hook] Snagged a fish - reeling stopped for the fight.");
     }
 
     private IEnumerator ReturnToRod()
@@ -312,7 +421,7 @@ public class Hook : MonoBehaviourPunCallbacks
             while (Vector3.Distance(transform.position, target) > 0.05f)
             {
                
-                transform.position = Vector3.MoveTowards(transform.position, target, dropSpeed * 1.5f * Time.deltaTime);
+                transform.position = Vector3.MoveTowards(transform.position, target, CurrentReelSpeed() * Time.deltaTime);
                 yield return null;
             }
 
@@ -343,6 +452,7 @@ public class Hook : MonoBehaviourPunCallbacks
             }
          
             isReturning = false;
+            returnRoutine = null;
 
             transform.localScale = Vector3.zero;
             fishermanController.isCanMove = true;

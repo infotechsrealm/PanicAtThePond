@@ -488,11 +488,35 @@ public class ScoreManager : MonoBehaviourPunCallbacks
         if (playAgainBtn != null) playAgainBtn.gameObject.SetActive(isHost);
         if (lobbyButton  != null) lobbyButton.gameObject.SetActive(isHost);
 
-        // Award coins
+        // The match ended normally and a winner was declared: this is the one moment a player's
+        // match Worm Coins go into their permanent Worm Bank (client feedback 1.20, item 1). Each
+        // player deposits their OWN match coins. It used to deposit the winner's score into every
+        // player's bank.
+        int myCoins = GetMyMatchCoins();
         if (GS.Instance != null)
-            GS.Instance.wormCoins += winnerScore;
+            GS.Instance.wormCoins += myCoins;
 
-        SaveWormCoinsToPlayFab(winnerScore);
+        SaveWormCoinsToPlayFab(myCoins);
+    }
+
+    /// <summary>This player's match Worm Coins (their score this match).</summary>
+    public static int GetMyMatchCoins()
+    {
+        if (GS.Instance == null)
+        {
+            return 0;
+        }
+
+        string myName = GS.Instance.isLan
+            ? GS.Instance.nickName
+            : (PhotonNetwork.LocalPlayer != null ? PhotonNetwork.LocalPlayer.NickName : GS.Instance.nickName);
+        return !string.IsNullOrEmpty(myName) && GS.Instance.playerScores.TryGetValue(myName, out int coins) ? coins : 0;
+    }
+
+    /// <summary>The match was interrupted (host left): nothing may be deposited for it.</summary>
+    public void CancelCoinDeposit()
+    {
+        hasSavedCoinsThisRound = true;
     }
 
     // -----------------------------------------------------------------------
@@ -502,8 +526,6 @@ public class ScoreManager : MonoBehaviourPunCallbacks
     public void OnPlayAgainClicked()
     {
         Debug.Log("ScoreManager: OnPlayAgainClicked");
-        if (GS.Instance != null && GS.Instance.wormCoins > 0)
-            SaveWormCoinsToPlayFab(GS.Instance.wormCoins);
 
         if (GameManager.Instance != null)
             GameManager.Instance.StartNewMatch();
@@ -512,8 +534,6 @@ public class ScoreManager : MonoBehaviourPunCallbacks
     public void OnLobbyClicked()
     {
         Debug.Log("ScoreManager: OnLobbyClicked");
-        if (GS.Instance != null && GS.Instance.wormCoins > 0)
-            SaveWormCoinsToPlayFab(GS.Instance.wormCoins);
 
         if (GS.Instance != null)
         {
@@ -534,6 +554,7 @@ public class ScoreManager : MonoBehaviourPunCallbacks
         else
         {
             if (PhotonNetwork.InRoom)
+                MatchSession.OnMasterReturningToLobby();
                 PhotonNetwork.LoadLevel("Dash");
         }
     }

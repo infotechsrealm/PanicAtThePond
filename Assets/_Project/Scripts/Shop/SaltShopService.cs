@@ -27,6 +27,7 @@ public class SaltShopState
         public string category;
         public int price;
         public string iconResource;
+        public int spawnWeight = 500;
     }
 
     public long windowStartUtcTicks;
@@ -89,7 +90,91 @@ public static class SaltShopService
 {
     private static readonly DateTime UnixEpochUtc = new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 
-    /// <summary>Computes the locked shop rotation for the window containing <paramref name="utcNow"/>.</summary>
+    // Debug Mode "Shop Rotation" (1.20 fixes, item 7). Both are local to this install and only
+    // exist for testing; a player who never touches Debug Mode gets the 24-hour rotation from
+    // shop_config.json, aligned to UTC midnight-based windows exactly as before.
+    private const string IntervalOverridePref = "shop_rotation_interval_seconds";
+    private const string AnchorPref = "shop_rotation_anchor_ticks";
+
+    /// <summary>Raised when Debug Mode changes the interval or restarts the countdown.</summary>
+    public static event Action OnRotationSettingsChanged;
+
+    /// <summary>The rotation interval in seconds: the Debug Mode override, else the config's hours.</summary>
+    public static double IntervalSeconds
+    {
+        get
+        {
+            double overrideSeconds = PlayerPrefs.GetFloat(IntervalOverridePref, 0f);
+            if (overrideSeconds >= 1.0)
+            {
+                return overrideSeconds;
+            }
+            ShopConfig config = ShopConfig.Load();
+            return (config != null ? config.rotationIntervalHours : 24) * 3600.0;
+        }
+    }
+
+    public static bool HasIntervalOverride => PlayerPrefs.GetFloat(IntervalOverridePref, 0f) >= 1f;
+
+    /// <summary>Debug Mode: sets the interval (at least 1 second). 0 or less goes back to the config.</summary>
+    public static void SetIntervalOverride(double seconds)
+    {
+        if (seconds <= 0)
+        {
+            PlayerPrefs.DeleteKey(IntervalOverridePref);
+        }
+        else
+        {
+            PlayerPrefs.SetFloat(IntervalOverridePref, (float)Math.Max(1.0, seconds));
+        }
+        PlayerPrefs.Save();
+        OnRotationSettingsChanged?.Invoke();
+    }
+
+    /// <summary>Debug Mode "Reset Rotation Timer": a fresh window (and a fresh pick) starts now.</summary>
+    public static void ResetRotationTimer()
+    {
+        PlayerPrefs.SetString(AnchorPref, DateTime.UtcNow.Ticks.ToString());
+        PlayerPrefs.Save();
+        OnRotationSettingsChanged?.Invoke();
+    }
+
+    private static DateTime Anchor
+    {
+        get
+        {
+            string raw = PlayerPrefs.GetString(AnchorPref, string.Empty);
+            return long.TryParse(raw, out long ticks) && ticks > 0 ? new DateTime(ticks, DateTimeKind.Utc) : UnixEpochUtc;
+        }
+    }
+
+    /// <summary>Time left in the current rotation window.</summary>
+    public static TimeSpan TimeUntilNextRotation(DateTime utcNow)
+    {
+        SaltShopState state = SaltShopClientState.GetCurrent();
+        DateTime end = state != null ? state.WindowEndUtc : utcNow;
+        TimeSpan left = end - utcNow;
+        return left < TimeSpan.Zero ? TimeSpan.Zero : left;
+    }
+
+    /// <summary>"23:59:59" style, with days when the interval is longer than a day.</summary>
+    public static string FormatCountdown(TimeSpan left)
+    {
+        if (left.TotalDays >= 1)
+        {
+            return $"{(int)left.TotalDays}d {left.Hours:00}:{left.Minutes:00}:{left.Seconds:00}";
+        }
+        return $"{(int)left.TotalHours:00}:{left.Minutes:00}:{left.Seconds:00}";
+    }
+
+    /// <summary>
+    /// Computes the shop for the window containing <paramref name="utcNow"/>: rotationSlots hats
+    /// drawn by spawn weight, without repeats. Owned hats stay in the draw (they show as
+    /// "Already Owned"), and buying a hat does not change the window's picks.
+    ///
+    /// The draw is seeded by the window, so every authority computes the same shop for the same
+    /// window, and the host's result is what the room sees.
+    /// </summary>
     public static SaltShopState ResolveCurrentShop(DateTime utcNow)
     {
         ShopConfig config = ShopConfig.Load();
@@ -98,11 +183,12 @@ public static class SaltShopService
             return null;
         }
 
-        double intervalSeconds = config.rotationIntervalHours * 3600.0;
-        double secondsSinceEpoch = (utcNow - UnixEpochUtc).TotalSeconds;
-        long windowIndex = (long)Math.Floor(secondsSinceEpoch / intervalSeconds);
+        double intervalSeconds = IntervalSeconds;
+        DateTime anchor = Anchor;
+        double secondsSinceAnchor = Math.Max(0.0, (utcNow - anchor).TotalSeconds);
+        long windowIndex = (long)Math.Floor(secondsSinceAnchor / intervalSeconds);
 
-        DateTime windowStart = UnixEpochUtc.AddSeconds(windowIndex * intervalSeconds);
+        DateTime windowStart = anchor.AddSeconds(windowIndex * intervalSeconds);
         DateTime windowEnd = windowStart.AddSeconds(intervalSeconds);
 
         List<ShopConfig.HatEntry> pool = new List<ShopConfig.HatEntry>();
@@ -114,14 +200,8 @@ public static class SaltShopService
             }
         }
 
-        // Deterministic shuffle: same day + same config ⇒ same rotation everywhere.
-        int seed = unchecked((int)(windowIndex * 31 + config.rotationSeedSalt));
+        int seed = unchecked((int)(windowIndex * 31 + config.rotationSeedSalt + anchor.Ticks % 100003));
         System.Random rng = new System.Random(seed);
-        for (int i = pool.Count - 1; i > 0; i--)
-        {
-            int j = rng.Next(i + 1);
-            (pool[i], pool[j]) = (pool[j], pool[i]);
-        }
 
         SaltShopState state = new SaltShopState
         {
@@ -130,18 +210,30 @@ public static class SaltShopService
             visibleSlots = config.rotationSlots
         };
 
-        // Ship the WHOLE shuffled pool, not just the first N. Each client then takes the first N
-        // entries it has not unlocked, so a player who already owns today's first pick still gets a
-        // full shelf, and a player who owns all but two sees exactly those two (PDF 1.1.8).
-        for (int i = 0; i < pool.Count; i++)
+        // Weighted draw without replacement: each pick's chance is its weight over the weights left.
+        int picks = Math.Min(config.rotationSlots, pool.Count);
+        for (int n = 0; n < picks; n++)
         {
+            int total = 0;
+            foreach (ShopConfig.HatEntry hat in pool) total += hat.spawnWeight;
+            int roll = rng.Next(total);
+            int index = 0;
+            for (; index < pool.Count - 1; index++)
+            {
+                roll -= pool[index].spawnWeight;
+                if (roll < 0) break;
+            }
+
+            ShopConfig.HatEntry chosen = pool[index];
+            pool.RemoveAt(index);
             state.items.Add(new SaltShopState.ShopItem
             {
-                id = pool[i].id,
-                displayName = pool[i].displayName,
-                category = pool[i].category,
-                price = pool[i].price,
-                iconResource = pool[i].iconResource
+                id = chosen.id,
+                displayName = chosen.displayName,
+                category = chosen.category,
+                price = chosen.price,
+                iconResource = chosen.iconResource,
+                spawnWeight = chosen.spawnWeight
             });
         }
 

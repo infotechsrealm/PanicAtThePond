@@ -608,7 +608,7 @@ AudioSource:
   serializedVersion: 4
   OutputAudioMixerGroup: {fileID: 0}
   m_audioClip: {fileID: 0}
-  m_Resource: {fileID: 8300000, guid: 53164a7f8d8dfb04d800f108887dfbee, type: 3}
+  m_Resource: {fileID: 8300000, guid: 80290db2c903ccb49b8270b79a95633e, type: 3}
   m_PlayOnAwake: 0
   m_Volume: 0.5
   m_Pitch: 1

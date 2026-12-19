@@ -39,6 +39,57 @@ public class DashManager : MonoBehaviour
         }
 
         StartCoroutine(FetchCoinsWhenReady());
+
+        if (GS.Instance.hostLeftMessagePending)
+        {
+            GS.Instance.hostLeftMessagePending = false;
+            StartCoroutine(ShowNotice("The host left the game."));
+        }
+    }
+
+    /// <summary>A short message across the middle of the main menu that fades out by itself.</summary>
+    private IEnumerator ShowNotice(string message)
+    {
+        Canvas canvas = CoinText != null ? CoinText.GetComponentInParent<Canvas>() : FindAnyObjectByType<Canvas>();
+        if (canvas == null)
+        {
+            yield break;
+        }
+
+        GameObject go = new GameObject("Notice", typeof(RectTransform), typeof(CanvasGroup));
+        RectTransform rect = (RectTransform)go.transform;
+        rect.SetParent(canvas.rootCanvas.transform, false);
+        rect.anchorMin = new Vector2(0.2f, 0.45f);
+        rect.anchorMax = new Vector2(0.8f, 0.58f);
+        rect.offsetMin = rect.offsetMax = Vector2.zero;
+
+        UnityEngine.UI.Image backing = go.AddComponent<UnityEngine.UI.Image>();
+        backing.color = new Color(0f, 0f, 0f, 0.65f);
+        backing.raycastTarget = false;
+
+        GameObject label = new GameObject("Text", typeof(RectTransform));
+        RectTransform labelRect = (RectTransform)label.transform;
+        labelRect.SetParent(rect, false);
+        labelRect.anchorMin = Vector2.zero;
+        labelRect.anchorMax = Vector2.one;
+        labelRect.offsetMin = labelRect.offsetMax = Vector2.zero;
+        TMPro.TextMeshProUGUI text = label.AddComponent<TMPro.TextMeshProUGUI>();
+        if (CoinText is TMPro.TMP_Text coinTmp) text.font = coinTmp.font;
+        text.text = message;
+        text.fontSize = 64f;
+        text.alignment = TMPro.TextAlignmentOptions.Center;
+        text.color = Color.white;
+        text.raycastTarget = false;
+
+        CanvasGroup group = go.GetComponent<CanvasGroup>();
+        group.blocksRaycasts = false;
+        yield return new WaitForSeconds(3.5f);
+        for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime)
+        {
+            group.alpha = 1f - t;
+            yield return null;
+        }
+        Destroy(go);
     }
 
     private IEnumerator FetchCoinsWhenReady()

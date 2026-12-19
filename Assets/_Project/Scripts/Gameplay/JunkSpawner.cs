@@ -1,4 +1,4 @@
-﻿using Mirror;
+using Mirror;
 using Photon.Pun;
 using System.Collections;
 using System.Collections.Generic;
@@ -48,57 +48,79 @@ public class JunkSpawner : MonoBehaviour
         }
     }
 
+    [Tooltip("Animated bubble column shown on junk resting on the bottom (the fish bubble effect).")]
+    public GameObject junkBubblePrefab;
+
+    private bool spawnLoopRunning;
+
+    /// <summary>
+    /// 1.20 fixes, item 17: junk no longer reappears as soon as a piece is used. Every "Junk Spawn
+    /// Interval" seconds the authority rolls 1-100; a roll at or above "Junk Spawn Threshold" spawns
+    /// one piece, unless "Maximum Junk Count" pieces are already in the pond.
+    /// </summary>
     IEnumerator SpawnJunk()
     {
-        if (canSpawn)
+        if (spawnLoopRunning)
         {
-            for (int i = 0; i < activeJunks.Count; i++)
+            yield break;
+        }
+        spawnLoopRunning = true;
+
+        while (true)
+        {
+            ScoreSystemSettings settings = GS.Instance != null ? GS.Instance.scoreSystemSettings : null;
+            float interval = settings != null ? settings.GetJunkSpawnInterval() : ScoreSystemSettings.DefaultJunkSpawnInterval;
+            yield return new WaitForSeconds(interval);
+
+            if (!canSpawn)
             {
-                if (activeJunks[i] == null)
-                {
-                    activeJunks.Remove(activeJunks[i]);
-                }
+                continue;
             }
-            if (activeJunks.Count < 2)
+
+            activeJunks.RemoveAll(j => j == null);
+            int max = settings != null ? settings.GetJunkMaxCount() : ScoreSystemSettings.DefaultJunkMaxCount;
+            int threshold = settings != null ? settings.GetJunkSpawnThreshold() : ScoreSystemSettings.DefaultJunkSpawnThreshold;
+            int roll = Random.Range(1, 101);
+            bool spawn = roll >= threshold && activeJunks.Count < max;
+            Debug.Log($"[JunkSpawner] Roll {roll} (needs {threshold}+), {activeJunks.Count}/{max} junk in the pond -> {(spawn ? "spawn" : "no junk")}");
+            if (spawn)
             {
-                int randomNo = Random.Range(0, 2);
-                float x = randomNo == 0 ? xRange : -xRange;
-
-                Vector2 pos = new Vector2(x, posRefrence.position.y);
-
-                GameObject prefab = junkPrefabs[Random.Range(0, junkPrefabs.Length)];
-
-                GameObject newJunk = new GameObject();
-
-                if (GS.Instance.isLan)
-                {
-                    newJunk = Instantiate(prefab, pos, Quaternion.identity);
-                    NetworkServer.Spawn(newJunk);
-                }
-                else
-                {
-                    newJunk = PhotonNetwork.Instantiate(prefab.name, pos, Quaternion.identity);
-                }
-
-                if (newJunk != null)
-                {
-                    float randomXForce = Random.Range(0f, 2f);
-                    randomXForce = randomNo == 0 ? randomXForce : -randomXForce;
-                    Vector2 force = new Vector2(randomXForce, 0) * moveSpeed;
-
-                    Rigidbody2D rb = newJunk.GetComponent<Rigidbody2D>();
-                    if (rb != null)
-                    {
-                        rb.linearVelocity = force; // give motion in x
-                    }
-
-                    activeJunks.Add(newJunk);
-                }
+                SpawnOne();
             }
         }
-        float delay = Random.Range(minSpawnDelay, maxSpawnDelay);
-        yield return new WaitForSeconds(delay);
-        StartCoroutine(SpawnJunk());
+    }
+
+    private void SpawnOne()
+    {
+        int randomNo = Random.Range(0, 2);
+        float x = randomNo == 0 ? xRange : -xRange;
+        Vector2 pos = new Vector2(x, posRefrence.position.y);
+        GameObject prefab = junkPrefabs[Random.Range(0, junkPrefabs.Length)];
+
+        GameObject newJunk;
+        if (GS.Instance.isLan)
+        {
+            newJunk = Instantiate(prefab, pos, Quaternion.identity);
+            NetworkServer.Spawn(newJunk);
+        }
+        else
+        {
+            newJunk = PhotonNetwork.Instantiate(prefab.name, pos, Quaternion.identity);
+        }
+
+        if (newJunk == null)
+        {
+            return;
+        }
+
+        float randomXForce = Random.Range(0f, 2f);
+        randomXForce = randomNo == 0 ? randomXForce : -randomXForce;
+        Rigidbody2D rb = newJunk.GetComponent<Rigidbody2D>();
+        if (rb != null)
+        {
+            rb.linearVelocity = new Vector2(randomXForce, 0) * moveSpeed; // thrown in from the side
+        }
+        activeJunks.Add(newJunk);
     }
 
     public void StopSpawning()  

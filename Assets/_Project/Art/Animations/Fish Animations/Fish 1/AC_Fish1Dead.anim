@@ -20,7 +20,7 @@ AnimationClip:
       m_Curve:
       - serializedVersion: 3
         time: 0
-        value: {x: -0.19999999, y: 0.26999998, z: 0}
+        value: {x: -0.2, y: 0.2700002, z: 0}
         inSlope: {x: Infinity, y: Infinity, z: 0}
         outSlope: {x: Infinity, y: Infinity, z: 0}
         tangentMode: 0
@@ -29,7 +29,7 @@ AnimationClip:
         outWeight: {x: 0, y: 0, z: 0.33333334}
       - serializedVersion: 3
         time: 0.13333334
-        value: {x: -0.19999999, y: 0.25, z: 0}
+        value: {x: -0.20000003, y: 0.25000018, z: 0}
         inSlope: {x: Infinity, y: Infinity, z: 0}
         outSlope: {x: Infinity, y: Infinity, z: 0}
         tangentMode: 0
@@ -38,7 +38,7 @@ AnimationClip:
         outWeight: {x: 0, y: 0, z: 0.33333334}
       - serializedVersion: 3
         time: 0.26666668
-        value: {x: -0.19999999, y: 0.22999999, z: 0}
+        value: {x: -0.19999988, y: 0.2300002, z: 0}
         inSlope: {x: Infinity, y: Infinity, z: 0}
         outSlope: {x: Infinity, y: Infinity, z: 0}
         tangentMode: 0
@@ -47,7 +47,7 @@ AnimationClip:
         outWeight: {x: 0, y: 0, z: 0.33333334}
       - serializedVersion: 3
         time: 0.40000004
-        value: {x: -0.17999999, y: 0.14, z: 0}
+        value: {x: -0.19950642, y: 0.16000019, z: 0}
         inSlope: {x: Infinity, y: Infinity, z: 0}
         outSlope: {x: Infinity, y: Infinity, z: 0}
         tangentMode: 0
@@ -56,7 +56,7 @@ AnimationClip:
         outWeight: {x: 0, y: 0, z: 0.33333334}
       - serializedVersion: 3
         time: 0.53333336
-        value: {x: -0.21, y: 0.19, z: 0}
+        value: {x: -0.20000018, y: 0.14049388, z: 0}
         inSlope: {x: Infinity, y: Infinity, z: 0}
         outSlope: {x: Infinity, y: Infinity, z: 0}
         tangentMode: 0
@@ -65,7 +65,7 @@ AnimationClip:
         outWeight: {x: 0, y: 0, z: 0.33333334}
       - serializedVersion: 3
         time: 0.6666667
-        value: {x: -0.21, y: 0.17999999, z: 0}
+        value: {x: -0.20000018, y: 0.13049386, z: 0}
         inSlope: {x: Infinity, y: Infinity, z: 0}
         outSlope: {x: Infinity, y: Infinity, z: 0}
         tangentMode: 0
@@ -159,7 +159,7 @@ AnimationClip:
       m_Curve:
       - serializedVersion: 3
         time: 0
-        value: 0.26999998
+        value: 0.2700002
         inSlope: Infinity
         outSlope: Infinity
         tangentMode: 0
@@ -168,7 +168,7 @@ AnimationClip:
         outWeight: 0
       - serializedVersion: 3
         time: 0.13333334
-        value: 0.25
+        value: 0.25000018
         inSlope: Infinity
         outSlope: Infinity
         tangentMode: 0
@@ -177,7 +177,7 @@ AnimationClip:
         outWeight: 0
       - serializedVersion: 3
         time: 0.26666668
-        value: 0.22999999
+        value: 0.2300002
         inSlope: Infinity
         outSlope: Infinity
         tangentMode: 0
@@ -186,7 +186,7 @@ AnimationClip:
         outWeight: 0
       - serializedVersion: 3
         time: 0.40000004
-        value: 0.14
+        value: 0.16000019
         inSlope: Infinity
         outSlope: Infinity
         tangentMode: 0
@@ -195,7 +195,7 @@ AnimationClip:
         outWeight: 0
       - serializedVersion: 3
         time: 0.53333336
-        value: 0.19
+        value: 0.14049388
         inSlope: Infinity
         outSlope: Infinity
         tangentMode: 0
@@ -204,7 +204,7 @@ AnimationClip:
         outWeight: 0
       - serializedVersion: 3
         time: 0.6666667
-        value: 0.17999999
+        value: 0.13049386
         inSlope: Infinity
         outSlope: Infinity
         tangentMode: 0
@@ -225,7 +225,7 @@ AnimationClip:
       m_Curve:
       - serializedVersion: 3
         time: 0
-        value: -0.19999999
+        value: -0.2
         inSlope: Infinity
         outSlope: Infinity
         tangentMode: 0
@@ -234,7 +234,7 @@ AnimationClip:
         outWeight: 0
       - serializedVersion: 3
         time: 0.13333334
-        value: -0.19999999
+        value: -0.20000003
         inSlope: Infinity
         outSlope: Infinity
         tangentMode: 0
@@ -243,7 +243,7 @@ AnimationClip:
         outWeight: 0
       - serializedVersion: 3
         time: 0.26666668
-        value: -0.19999999
+        value: -0.19999988
         inSlope: Infinity
         outSlope: Infinity
         tangentMode: 0
@@ -252,7 +252,7 @@ AnimationClip:
         outWeight: 0
       - serializedVersion: 3
         time: 0.40000004
-        value: -0.17999999
+        value: -0.19950642
         inSlope: Infinity
         outSlope: Infinity
         tangentMode: 0
@@ -261,7 +261,7 @@ AnimationClip:
         outWeight: 0
       - serializedVersion: 3
         time: 0.53333336
-        value: -0.21
+        value: -0.20000018
         inSlope: Infinity
         outSlope: Infinity
         tangentMode: 0
@@ -270,7 +270,7 @@ AnimationClip:
         outWeight: 0
       - serializedVersion: 3
         time: 0.6666667
-        value: -0.21
+        value: -0.20000018
         inSlope: Infinity
         outSlope: Infinity
         tangentMode: 0

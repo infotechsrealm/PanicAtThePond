@@ -12,7 +12,8 @@
       "price": 200,
       "iconResource": "ShopUI/FisherMan_Hat_-Blue_Cap",
       "inRotation": true,
-      "unlockedByDefault": false
+      "unlockedByDefault": false,
+      "spawnWeight": 850
     },
     {
       "id": "FisherMan_Hat_-Red_Cap",
@@ -21,7 +22,8 @@
       "price": 200,
       "iconResource": "ShopUI/FisherMan_Hat_-Red_Cap",
       "inRotation": true,
-      "unlockedByDefault": false
+      "unlockedByDefault": false,
+      "spawnWeight": 850
     },
     {
       "id": "FisherMan_Hat_-Gold_Cap",
@@ -30,7 +32,8 @@
       "price": 200,
       "iconResource": "ShopUI/FisherMan_Hat_-Gold_Cap",
       "inRotation": true,
-      "unlockedByDefault": false
+      "unlockedByDefault": false,
+      "spawnWeight": 850
     },
     {
       "id": "FisherMan_Hat_-Chef_Hat",
@@ -39,7 +42,8 @@
       "price": 500,
       "iconResource": "ShopUI/FisherMan_Hat_-Chef_Hat",
       "inRotation": true,
-      "unlockedByDefault": false
+      "unlockedByDefault": false,
+      "spawnWeight": 550
     },
     {
       "id": "FisherMan_Hat_-Ranger_Hat",
@@ -48,7 +52,8 @@
       "price": 500,
       "iconResource": "ShopUI/FisherMan_Hat_-Ranger_Hat",
       "inRotation": true,
-      "unlockedByDefault": false
+      "unlockedByDefault": false,
+      "spawnWeight": 550
     },
     {
       "id": "FisherMan_Hat_-Soda_Hat",
@@ -57,7 +62,8 @@
       "price": 1000,
       "iconResource": "ShopUI/FisherMan_Hat_-Soda_Hat",
       "inRotation": true,
-      "unlockedByDefault": false
+      "unlockedByDefault": false,
+      "spawnWeight": 250
     },
     {
       "id": "FisherMan_Hat_-Fish_Hat",
@@ -66,7 +72,8 @@
       "price": 1000,
       "iconResource": "ShopUI/FisherMan_Hat_-Fish_Hat",
       "inRotation": true,
-      "unlockedByDefault": false
+      "unlockedByDefault": false,
+      "spawnWeight": 250
     },
     {
       "id": "TurtleHat",
@@ -75,7 +82,8 @@
       "price": 1000,
       "iconResource": "ShopUI/TurtleHat",
       "inRotation": true,
-      "unlockedByDefault": false
+      "unlockedByDefault": false,
+      "spawnWeight": 250
     },
     {
       "id": "FisherMan_Hat_-Default_-_Fishing_Hat",
@@ -84,7 +92,8 @@
       "price": 0,
       "iconResource": "ShopUI/FisherMan_Hat_-Default_-_Fishing_Hat",
       "inRotation": false,
-      "unlockedByDefault": true
+      "unlockedByDefault": true,
+      "spawnWeight": 1000
     },
     {
       "id": "paper_boat",
@@ -93,7 +102,8 @@
       "price": 200,
       "iconResource": "ShopIcons/FishHats/paper_boat",
       "inRotation": true,
-      "unlockedByDefault": false
+      "unlockedByDefault": false,
+      "spawnWeight": 850
     },
     {
       "id": "cap",
@@ -102,7 +112,8 @@
       "price": 200,
       "iconResource": "ShopIcons/FishHats/cap",
       "inRotation": true,
-      "unlockedByDefault": false
+      "unlockedByDefault": false,
+      "spawnWeight": 850
     },
     {
       "id": "hat",
@@ -111,7 +122,8 @@
       "price": 500,
       "iconResource": "ShopIcons/FishHats/hat",
       "inRotation": true,
-      "unlockedByDefault": false
+      "unlockedByDefault": false,
+      "spawnWeight": 550
     },
     {
       "id": "hat2",
@@ -120,7 +132,8 @@
       "price": 500,
       "iconResource": "ShopIcons/FishHats/hat2",
       "inRotation": true,
-      "unlockedByDefault": false
+      "unlockedByDefault": false,
+      "spawnWeight": 550
     },
     {
       "id": "beret",
@@ -129,7 +142,8 @@
       "price": 1000,
       "iconResource": "ShopIcons/FishHats/beret",
       "inRotation": true,
-      "unlockedByDefault": false
+      "unlockedByDefault": false,
+      "spawnWeight": 250
     }
   ]
 }

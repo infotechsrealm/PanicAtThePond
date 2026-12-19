@@ -113,6 +113,26 @@ public static class SaltShopClientState
     }
 
     public static bool HasServerState => currentCameFromServer;
+
+    /// <summary>
+    /// Drops a locally computed rotation (Debug Mode changed the interval or restarted the timer)
+    /// so the next <see cref="GetCurrent"/> recomputes it. A host's room copy is republished by
+    /// SaltShopPhotonSync.
+    /// </summary>
+    public static void InvalidateLocal()
+    {
+        if (!currentCameFromServer)
+        {
+            current = null;
+        }
+        OnShopStateChanged?.Invoke();
+    }
+
+    /// <summary>True once the shown rotation's window is over.</summary>
+    public static bool IsExpired(DateTime utcNow)
+    {
+        return current != null && utcNow >= current.WindowEndUtc;
+    }
 }
 
 }

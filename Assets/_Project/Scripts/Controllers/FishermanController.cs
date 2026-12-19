@@ -159,6 +159,11 @@ public class FishermanController : MonoBehaviourPunCallbacks, IPunInstantiateMag
 
         castingMeter = gameManager.castingMeter;
         worms = gameManager.fishermanWorms;
+        if (gameManager.isFisherMan && gameManager.ResumedFishermanCatches >= 0)
+        {
+            // A fisherman who dropped out and came back keeps the fish he had already caught.
+            catchadFish = gameManager.ResumedFishermanCatches;
+        }
 
         if (PhotonNetwork.IsMasterClient || GS.Instance.isLan)
         {

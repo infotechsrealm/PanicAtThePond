@@ -178,6 +178,301 @@ public class GameManager : MonoBehaviourPunCallbacks
         // ==========================================
     }
 
+
+    // =====================================================================================
+    // Joining a match in progress, reconnecting, and the host leaving (client feedback 1.20,
+    // items 1, 2 and 6)
+    // =====================================================================================
+
+    /// <summary>Seconds a fisherman who dropped out has to come back before the fish win the round.</summary>
+    public const float FishermanReturnGraceSeconds = 30f;
+
+    private Coroutine soloWinRoutine;
+    private bool fishermanAbsentHandled;
+
+    /// <summary>The last player in the room wins, unless someone rejoins within the grace period.</summary>
+    private IEnumerator SoloWinAfterGrace()
+    {
+        float deadline = Time.time + FishermanReturnGraceSeconds;
+        while (Time.time < deadline)
+        {
+            if (!PhotonNetwork.InRoom || PhotonNetwork.CurrentRoom.PlayerCount > 1 || isRoundEnding)
+            {
+                soloWinRoutine = null;
+                yield break; // someone came back (or the round ended another way)
+            }
+            yield return new WaitForSeconds(0.5f);
+        }
+        soloWinRoutine = null;
+
+        if (absentFishermanRoutine != null || fishermanAbsentHandled || isRoundEnding)
+        {
+            yield break; // the absent-fisherman countdown settles this round
+        }
+
+        Debug.Log("[Leave] Nobody came back - the last player in the round wins.");
+        if (fisherManIsSpawned && isFisherMan && FishermanController.Instance != null)
+        {
+            FishermanController.Instance.CheckWorms();
+        }
+        else if (myFish != null)
+        {
+            myFish.WinFish();
+        }
+    }
+
+    private bool isLateJoiner;
+    private bool resumeAsFisherman;
+    private bool hostLeftHandled;
+    private bool bucketShownForFisherman;
+    private Coroutine absentFishermanRoutine;
+    private readonly HashSet<string> allocatedSids = new HashSet<string>();
+    private readonly HashSet<int> handledEntrants = new HashSet<int>();
+
+    /// <summary>
+    /// A player entered the room while the match is running. Counts them in the fisherman's worm
+    /// allocation once per identity per round ("Worms Per Player" each), puts them back in the
+    /// fisherman's catch count, and gives a returning fisherman his rod back.
+    /// </summary>
+    private void HandleEntrant(Player player)
+    {
+        if (GS.Instance == null || GS.Instance.isLan || player == null || player.IsLocal)
+        {
+            return;
+        }
+
+        string sid = MatchSession.SidOf(player);
+        if (string.IsNullOrEmpty(sid) || handledEntrants.Contains(player.ActorNumber))
+        {
+            return; // identity not known yet (OnPlayerPropertiesUpdate brings it), or done already
+        }
+        handledEntrants.Add(player.ActorNumber);
+
+        bool outThisRound = MatchSession.IsOutThisRound(sid);
+        bool newToRound = allocatedSids.Add(sid);
+        if (newToRound)
+        {
+            int extra = WormsPerPlayer;
+            fishermanWorms += extra;
+            maxWorms += extra;
+            if (isFisherMan && FishermanController.Instance != null)
+            {
+                FishermanController.Instance.worms += extra;
+                UpdateUI(FishermanController.Instance.worms);
+            }
+            Debug.Log($"[Join] {player.NickName} joined mid-round: fisherman gets {extra} more worms (bucket {fishermanWorms}).");
+
+            if (PhotonNetwork.IsMasterClient)
+            {
+                HashSet<string> published = MatchSession.GetAllocated();
+                published.Add(sid);
+                MatchSession.SetAllocated(published);
+            }
+        }
+        else
+        {
+            Debug.Log($"[Join] {player.NickName} reconnected: already counted in this round's worms.");
+        }
+
+        if (!outThisRound && sid != MatchSession.Get<string>(MatchSession.FishermanSidKey, null))
+        {
+            totalPlayers++;
+        }
+
+        if (PhotonNetwork.IsMasterClient)
+        {
+            MatchSession.PublishScores();
+        }
+    }
+
+    /// <summary>
+    /// A player left mid-match. Returns true when that player was the host: the match is over and
+    /// every remaining player goes back to the main menu, with no winner and no Worm Bank deposit.
+    /// </summary>
+    private bool HandleLeaver(Player player)
+    {
+        if (GS.Instance == null || GS.Instance.isLan || player == null)
+        {
+            return false;
+        }
+
+        handledEntrants.Remove(player.ActorNumber);
+        string sid = MatchSession.SidOf(player);
+
+        if (MatchSession.IsHost(player))
+        {
+            ReturnToMainMenuBecauseHostLeft();
+            return true;
+        }
+
+        string fishermanSid = MatchSession.Get<string>(MatchSession.FishermanSidKey, null);
+        // The room's fisherman identity, not goldWormEatByFish: that flag is only set on the player who
+        // ate the golden fish, so the other players never noticed the fisherman leaving.
+        if (!string.IsNullOrEmpty(sid) && sid == fishermanSid)
+        {
+            Debug.Log("[Leave] The fisherman left the round.");
+            WatchForAbsentFisherman();
+            return false;
+        }
+
+        if (!MatchSession.IsOutThisRound(sid) && totalPlayers > 1)
+        {
+            totalPlayers--; // a fish still swimming left; the fisherman no longer has to catch them
+            // With nobody else left, SoloWinAfterGrace decides after the grace period instead.
+            if (isFisherMan && FishermanController.Instance != null && PhotonNetwork.CurrentRoom.PlayerCount > 1)
+            {
+                FishermanController.Instance.CheckWorms();
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Item 6: the host quit or dropped. No winner screen, no waiting: back to the menu.</summary>
+    private void ReturnToMainMenuBecauseHostLeft()
+    {
+        if (hostLeftHandled)
+        {
+            return;
+        }
+        hostLeftHandled = true;
+
+        Debug.Log("[Leave] The host left the match - returning to the main menu (no winner, no Worm Bank deposit).");
+        GS.Instance.hostLeftMessagePending = true;
+        if (ScoreManager.Instance != null)
+        {
+            ScoreManager.Instance.CancelCoinDeposit();
+        }
+        GS.Instance.ResetGameState();
+        if (gameOverPanel != null) gameOverPanel.SetActive(false);
+        PhotonNetwork.AutomaticallySyncScene = false;
+        PhotonNetwork.LeaveRoom();
+        SceneManager.LoadScene("Dash");
+    }
+
+    /// <summary>
+    /// Master only: the fisherman is not in the room. If he is not back within the grace period
+    /// the fish win the round, the same as when the fisherman runs out of worms.
+    /// </summary>
+    private void WatchForAbsentFisherman()
+    {
+        if (!PhotonNetwork.IsMasterClient || isFisherMan)
+        {
+            return;
+        }
+
+        string fishermanSid = MatchSession.Get<string>(MatchSession.FishermanSidKey, null);
+        if (string.IsNullOrEmpty(fishermanSid) || MatchSession.FindPlayerBySid(fishermanSid) != null)
+        {
+            return;
+        }
+
+        if (absentFishermanRoutine != null)
+        {
+            StopCoroutine(absentFishermanRoutine);
+        }
+        absentFishermanRoutine = StartCoroutine(AbsentFishermanCountdown(fishermanSid));
+    }
+
+    private IEnumerator AbsentFishermanCountdown(string fishermanSid)
+    {
+        float deadline = Time.time + FishermanReturnGraceSeconds;
+        while (Time.time < deadline)
+        {
+            Player back = MatchSession.FindPlayerBySid(fishermanSid);
+            if (back != null)
+            {
+                Debug.Log($"[Leave] The fisherman ({back.NickName}) is back - handing him the rod.");
+                PhotonNetwork.SetMasterClient(back);
+                absentFishermanRoutine = null;
+                yield break;
+            }
+            if (isRoundEnding || !PhotonNetwork.IsMasterClient)
+            {
+                absentFishermanRoutine = null;
+                yield break;
+            }
+            yield return new WaitForSeconds(0.5f);
+        }
+
+        absentFishermanRoutine = null;
+        fishermanAbsentHandled = true;
+        Debug.Log("[Leave] The fisherman did not come back - the fish win the round.");
+        TriggerRoundEnd("The Fisherman Left!\nFishes Win!");
+        WinFish_Mirror();
+    }
+
+    /// <summary>
+    /// A late joiner who was this round's fisherman: asks to be master again (the fisherman is
+    /// always the master) and spawns as the fisherman when that arrives, with the bucket and
+    /// catch count he left with.
+    /// </summary>
+    private bool TryResumeFishermanRole()
+    {
+        string fishermanSid = MatchSession.Get<string>(MatchSession.FishermanSidKey, null);
+        if (string.IsNullOrEmpty(fishermanSid) || fishermanSid != MatchSession.MySid
+            || FindAnyObjectByType<FishermanController>() != null)
+        {
+            return false;
+        }
+
+        resumeAsFisherman = true;
+        goldWormEatByFish = true;
+        if (messageText != null) messageText.text = "Welcome back, Fisherman!";
+        LoadPreloderOnOff(true);
+        if (PhotonNetwork.IsMasterClient)
+        {
+            ResumeFishermanNow();
+        }
+        // Otherwise the master hands the role over (AbsentFishermanCountdown) and
+        // OnMasterClientSwitched finishes the job.
+        return true;
+    }
+
+    private void ResumeFishermanNow()
+    {
+        resumeAsFisherman = false;
+        isFisherMan = true;
+        goldWormEatByFish = true;
+        fisherManIsSpawned = false;
+        maxWorms = MatchSession.Get(MatchSession.FishermanMaxWormsKey, maxWorms);
+        fishermanWorms = MatchSession.Get(MatchSession.FishermanWormsKey, fishermanWorms);
+        ResumedFishermanCatches = MatchSession.Get(MatchSession.FishermanCaughtKey, 0);
+        Debug.Log($"[Join] Resuming as the fisherman: {fishermanWorms}/{maxWorms} worms, {ResumedFishermanCatches} caught.");
+        SpawnFisherman();
+    }
+
+    /// <summary>Catches a resumed fisherman already had; FishermanController picks it up in Start.</summary>
+    public int ResumedFishermanCatches { get; private set; } = -1;
+
+    /// <summary>
+    /// Fish-side worm bucket (item 16): a fish sees the fisherman's bucket, in the top right, only
+    /// while the water rules show them the fisherman (the sky cover is off).
+    /// </summary>
+    private void Update()
+    {
+        if (GS.Instance == null || GS.Instance.isLan || bucketImage == null || isFisherMan || bucketShownForFisherman)
+        {
+            return;
+        }
+
+        bool fishermanInRound = FishermanController.Instance != null && !isRoundEnding;
+        bool fishermanVisible = sky == null || !sky.activeInHierarchy;
+        bool show = fishermanInRound && fishermanVisible;
+        if (bucketImage.gameObject.activeSelf != show)
+        {
+            bucketImage.gameObject.SetActive(show);
+        }
+        if (show)
+        {
+            int left = MatchSession.Get(MatchSession.FishermanWormsKey, 0);
+            int size = MatchSession.Get(MatchSession.FishermanMaxWormsKey, 0);
+            if (wormCountText != null && wormCountText.text != left.ToString())
+            {
+                SetBucketSprite(left, size);
+            }
+        }
+    }
+
     public bool isBG2Active = false;
 
 
@@ -499,6 +794,16 @@ public class GameManager : MonoBehaviourPunCallbacks
                 // Double-check conditions after delay
                 if (PhotonNetwork.InRoom && PhotonNetwork.IsMessageQueueRunning && PhotonNetwork.CurrentRoom.PlayerCount > 0)
                 {
+                    // Joined a match already in progress: MatchSessionCallbacks restored the match
+                    // state at the join (this scene was loaded before the join finished).
+                    if (GS.Instance.joinedMidMatch)
+                    {
+                        GS.Instance.joinedMidMatch = false;
+                        isLateJoiner = true;
+                        IsTiebreakerScene = GS.Instance.isTiebreakerRound;
+                        Debug.Log("[Join] This player joined a running match.");
+                    }
+
                     Debug.Log($"✅ Photon is ready - Spawning player. PlayerCount: {PhotonNetwork.CurrentRoom.PlayerCount}, IsMasterClient: {PhotonNetwork.IsMasterClient}");
                     SpawnPlayer();
                     Invoke(nameof(setFishermanWormCounts), 2f);
@@ -535,12 +840,38 @@ public class GameManager : MonoBehaviourPunCallbacks
     public void UpdateUI(int currunt_Warms)
     {
         bucketImage.gameObject.SetActive(true);
+        bucketShownForFisherman = true;
 
+        PublishFishermanState(currunt_Warms);
+        SetBucketSprite(currunt_Warms, maxWorms);
+    }
+
+    /// <summary>
+    /// Fisherman only: puts the bucket and catch count in the room, so the fish can show the
+    /// bucket (item 16) and a fisherman who drops out can pick up where he left off (item 2).
+    /// </summary>
+    public void PublishFishermanState(int wormsLeft)
+    {
+        if (GS.Instance.isLan || !PhotonNetwork.InRoom || !isFisherMan)
+        {
+            return;
+        }
+
+        MatchSession.Set(new ExitGames.Client.Photon.Hashtable
+        {
+            [MatchSession.FishermanWormsKey] = wormsLeft,
+            [MatchSession.FishermanMaxWormsKey] = maxWorms,
+            [MatchSession.FishermanCaughtKey] = FishermanController.Instance != null ? FishermanController.Instance.catchadFish : 0
+        });
+    }
+
+    private void SetBucketSprite(int currunt_Warms, int bucketSize)
+    {
         // Text
         wormCountText.text = currunt_Warms.ToString();
 
         // Percentage
-        float percentage = (float)currunt_Warms / maxWorms;
+        float percentage = bucketSize > 0 ? (float)currunt_Warms / bucketSize : 0f;
         if (percentage >= 0.5f)
         {
             bucketImage.sprite = fullBucket;
@@ -581,6 +912,20 @@ public class GameManager : MonoBehaviourPunCallbacks
         }
         else
         {
+            // Rejoining the round you were caught or starved in: watch until the next round.
+            if (MatchSession.IsOutThisRound(MatchSession.MySid))
+            {
+                Debug.Log("Rejoined a round this player is already out of: watching until the next round.");
+                if (messageText != null) messageText.text = "You're out this round. You'll be back in the next one!";
+                return;
+            }
+
+            // The fisherman dropped out and came back: take the rod again instead of a fish.
+            if (isLateJoiner && TryResumeFishermanRole())
+            {
+                return;
+            }
+
             // Tiebreaker round: only the tied players have a fish; everyone else watches.
             if (IsTiebreakerSpectator())
             {
@@ -663,20 +1008,44 @@ public class GameManager : MonoBehaviourPunCallbacks
             }
 
             int fishCount = totalPlayers - 1;
-            fishermanWorms = fishCount * baseWormMultiplier;
+            fishermanWorms = fishCount * WormsPerPlayer;
             maxWorms = fishermanWorms;
             Debug.Log("Fisherman Worms: " + fishermanWorms);
         }
         else
         {
             PhotonNetwork.AutomaticallySyncScene = true;
-            totalPlayers = PhotonNetwork.CurrentRoom.PlayerCount;
-            int fishCount = totalPlayers - 1;
-            fishermanWorms = fishCount * baseWormMultiplier;
+
+            // Everyone in the room now is counted in this round's allocation; players who join
+            // later are added once each by OnPlayerEnteredRoom (item 2: rejoining never adds worms
+            // twice). Players already out of this round (a rejoiner who was caught) do not count.
+            allocatedSids.Clear();
+            int counted = 0;
+            foreach (Player p in PhotonNetwork.PlayerList)
+            {
+                string sid = MatchSession.SidOf(p);
+                if (!string.IsNullOrEmpty(sid)) allocatedSids.Add(sid);
+                if (!MatchSession.IsOutThisRound(sid)) counted++;
+            }
+            if (PhotonNetwork.IsMasterClient)
+            {
+                HashSet<string> published = MatchSession.GetAllocated();
+                published.UnionWith(allocatedSids);
+                MatchSession.SetAllocated(published);
+            }
+
+            totalPlayers = Mathf.Max(counted, 1);
+            int fishCount = PhotonNetwork.CurrentRoom.PlayerCount - 1;
+            fishermanWorms = fishCount * WormsPerPlayer;
             maxWorms = fishermanWorms;
-            Debug.Log("Fisherman Worms: " + fishermanWorms);
+            Debug.Log("Fisherman Worms: " + fishermanWorms + " (" + WormsPerPlayer + " per player)");
         }
     }
+
+    /// <summary>Worms the fisherman gets for each fish player (Debug Mode "Worms Per Player").</summary>
+    public int WormsPerPlayer => GS.Instance != null && GS.Instance.scoreSystemSettings != null
+        ? GS.Instance.scoreSystemSettings.GetWormsPerPlayer()
+        : baseWormMultiplier;
 
     public void LoadSpawnFisherman()
     {
@@ -732,6 +1101,7 @@ public class GameManager : MonoBehaviourPunCallbacks
         else
         {
             photonView.RPC(nameof(FisherManSpawned), RpcTarget.All, true);
+            MatchSession.Set(new ExitGames.Client.Photon.Hashtable { [MatchSession.FishermanSidKey] = MatchSession.MySid });
             object[] fishermanSpawnData =
             {
                 CosmeticRuntimeApplier.GetSelectedFishermanHatName(),
@@ -1264,6 +1634,12 @@ public class GameManager : MonoBehaviourPunCallbacks
             GS.Instance.playerScores[playerName] = 0;
             
         GS.Instance.playerScores[playerName] += amount;
+
+        // Keep the room's copy current so a player who reconnects gets their coins back.
+        if (!GS.Instance.isLan && PhotonNetwork.IsMasterClient)
+        {
+            MatchSession.PublishScores();
+        }
     }
 
     public void AddPlayerScore(string playerName, int amount)
@@ -1744,6 +2120,12 @@ public class GameManager : MonoBehaviourPunCallbacks
                 GameOver.Instance.UpdateButtonVisibility();
             }
 
+            if (resumeAsFisherman)
+            {
+                ResumeFishermanNow();
+                return;
+            }
+
             if (goldWormEatByFish)
             {
                 if (!fisherManIsSpawned)
@@ -1751,6 +2133,9 @@ public class GameManager : MonoBehaviourPunCallbacks
                     SpawnFisherman();
                 }
             }
+
+            // The fisherman (the old master) left: give him time to come back, then the fish win.
+            WatchForAbsentFisherman();
         }
         else
         {
@@ -1770,31 +2155,34 @@ public class GameManager : MonoBehaviourPunCallbacks
     public override void OnPlayerEnteredRoom(Player newPlayer)
     {
         Debug.Log("OnPlayerEnteredRoom Called");
+        HandleEntrant(newPlayer);
         UpdateTablesUI();
+    }
+
+    public override void OnPlayerPropertiesUpdate(Player targetPlayer, ExitGames.Client.Photon.Hashtable changedProps)
+    {
+        // A player whose identity arrived after they entered (joined without it set).
+        if (changedProps != null && changedProps.ContainsKey(MatchSession.SidKey))
+        {
+            HandleEntrant(targetPlayer);
+        }
     }
 
     public override void OnPlayerLeftRoom(Player otherPlayer)
     {
         Debug.Log("❌ Player Left Room: " + otherPlayer.NickName + " | ID: " + otherPlayer.ActorNumber + " | current Player = " + PhotonNetwork.CurrentRoom.PlayerCount);
 
-        if (PhotonNetwork.IsMasterClient)
+        if (HandleLeaver(otherPlayer))
         {
-            int curruntPlayer = PhotonNetwork.CurrentRoom.PlayerCount;
-            if (curruntPlayer <= 1)
-            {
-                if (fisherManIsSpawned && isFisherMan)
-                {
-                    FishermanController.Instance.CheckWorms();
-                }
-                else
-                {
-                    if (myFish != null)
-                    {
-                        Debug.Log(" OnPlayerLeftRoom CallAllWinFishRPC called");
-                        myFish.WinFish();
-                    }
-                }
-            }
+            return; // the host left: everyone is going back to the main menu
+        }
+
+        if (PhotonNetwork.IsMasterClient && PhotonNetwork.CurrentRoom.PlayerCount <= 1)
+        {
+            // Alone in the round. The other player may only have dropped (they can rejoin now), so
+            // wait the same grace period before declaring the lone player the winner.
+            if (soloWinRoutine != null) StopCoroutine(soloWinRoutine);
+            soloWinRoutine = StartCoroutine(SoloWinAfterGrace());
         }
 
         UpdateTablesUI();
@@ -1944,6 +2332,7 @@ public class GameManager : MonoBehaviourPunCallbacks
             
             // Send RPC to all clients (including master) to ensure they reload the scene
             // Photon doesn't support reloading same scene on clients, so we need to force it via RPC
+            MatchSession.OnMasterLoadingPlay();
             if (photonView != null)
             {
                 // Use RPC to ensure ALL clients (including master) reload the scene

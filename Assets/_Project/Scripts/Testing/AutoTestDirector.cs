@@ -8,6 +8,8 @@ using PanicAtThePond.Managers;
 using PanicAtThePond.UI;
 using Photon.Pun;
 using Photon.Realtime;
+using System.Linq;
+using PanicAtThePond.Gameplay;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
@@ -154,7 +156,23 @@ namespace PanicAtThePond.Testing
             if (int.TryParse(ReadArg("-testplayers"), out int players) && players > 1) playersToWait = players;
             forcedScores = ReadArg("-testscores");
             tieCatcher = ReadArg("-testtiecatch");
+            float.TryParse(ReadArg("-testrejoin"), out rejoinAfter);
+            float.TryParse(ReadArg("-testquitafter"), out quitAfter);
+            expectHostLeave = ReadFlag("-testexpecthostleave");
+            hookTest = (ReadArg("-testhook") ?? string.Empty).Trim().ToLowerInvariant();
+            float.TryParse(ReadArg("-testjoinlate"), out joinLate);
+            float.TryParse(ReadArg("-testlobbyafter"), out lobbyAfter);
+            rejoinAs = ReadArg("-testrejoinas");
         }
+
+        // 1.20 fixes switches (all test-only):
+        private float rejoinAfter;      // -testrejoin N: client leaves N s into the match, then joins it again
+        private float quitAfter;        // -testquitafter N: this player quits the game N s into the match
+        private bool expectHostLeave;   // -testexpecthostleave: expect to be sent to the main menu when the host leaves
+        private string hookTest;        // -testhook snag|bite|boost: hook checks (host = fisherman, client = fish)
+        private float joinLate;         // -testjoinlate N: client waits N s before joining (joins a running match)
+        private string rejoinAs;        // -testrejoinas NICK: come back as a different player (a brand-new joiner)
+        private float lobbyAfter;       // -testlobbyafter N: host sends everyone back to the lobby N s into the match
 
         private void Begin()
         {
@@ -308,6 +326,18 @@ namespace PanicAtThePond.Testing
 
         private IEnumerator ClientFlow(CoustomeRoomManager rooms, CreateJoinManager menu)
         {
+            if (joinLate > 0f)
+            {
+                Log("STEP", $"waiting {joinLate}s so the match is already running when this player joins");
+                yield return new WaitForSeconds(joinLate);
+            }
+
+            yield return JoinRoomFromMenu(rooms, menu, true);
+            yield return PlayPhase();
+        }
+
+        private IEnumerator JoinRoomFromMenu(CoustomeRoomManager rooms, CreateJoinManager menu, bool firstTime)
+        {
             Click(menu, "Join");
             yield return new WaitForSeconds(0.5f);
 
@@ -361,7 +391,21 @@ namespace PanicAtThePond.Testing
                 () => PhotonNetwork.CurrentRoom != null && PhotonNetwork.CurrentRoom.PlayerCount >= 2);
 
             ReportRoomMembers();
-            yield return PlayPhase();
+            bool running = MatchSession.IsInGame;
+            yield return new WaitForSeconds(3f);
+            if (SceneManager.GetActiveScene().name == "Dash")
+            {
+                // The mega bug check: nothing from an earlier or running match may have been
+                // re-created in the lobby scene (worms and fish all over the lobby menu).
+                int stale = 0;
+                foreach (PhotonView view in FindObjectsByType<PhotonView>(FindObjectsSortMode.None))
+                {
+                    if (view != null && !view.IsRoomView) stale++;
+                }
+                Log("MATCH", $"in the lobby after joining (match running={running}); stale match objects here: {stale}");
+                if (stale > 0) Fail($"{stale} match object(s) re-created in the lobby (mega bug)");
+                yield return Shot("lobby-after-join");
+            }
         }
 
         /// <summary>
@@ -398,12 +442,80 @@ namespace PanicAtThePond.Testing
                     if (kv.Length == 2 && int.TryParse(kv[1], out int v)) GS.Instance.playerScores[kv[0].Trim()] = v;
                 }
 
+                MatchSession.PublishScores(); // master keeps the room's copy, as AddPlayerScore does
                 Log("STEP", $"scores set for the test: {forcedScores}");
             }
 
-            if (!string.IsNullOrEmpty(goldCatcher))
+            ReportMatch("start");
+
+            if (!string.IsNullOrEmpty(goldCatcher) && FishermanController.Instance == null)
             {
                 yield return FishermanPhase();
+            }
+
+            if (!string.IsNullOrEmpty(hookTest))
+            {
+                yield return HookTest();
+            }
+
+            if (lobbyAfter > 0f && role == "host")
+            {
+                yield return new WaitForSeconds(lobbyAfter);
+                Log("STEP", "host sends everyone back to the lobby (as the winner screen's Lobby button does)");
+                MatchSession.OnMasterReturningToLobby();
+                PhotonNetwork.LoadLevel("Dash");
+                yield return Step("host back in the lobby", () => SceneManager.GetActiveScene().name == "Dash");
+                yield break;
+            }
+
+            if (quitAfter > 0f)
+            {
+                yield return new WaitForSeconds(quitAfter);
+                ReportMatch("before quitting");
+                Log("STEP", "quitting the game in the middle of the match");
+                Application.Quit(0);
+                yield break;
+            }
+
+            if (expectHostLeave)
+            {
+                yield return Step("sent back to the main menu after the host left",
+                    () => SceneManager.GetActiveScene().name == "Dash" && !PhotonNetwork.InRoom);
+                bool winnerShown = GameManager.Instance != null && GameManager.Instance.WinnerScreen != null
+                    && GameManager.Instance.WinnerScreen.activeInHierarchy;
+                Log("MATCH", $"after host left: scene={SceneManager.GetActiveScene().name} inRoom={PhotonNetwork.InRoom} winnerScreen={winnerShown}");
+                yield return new WaitForSeconds(1.5f);
+                yield return Shot("host-left");
+                yield break;
+            }
+
+            if (rejoinAfter > 0f && role != "host")
+            {
+                yield return new WaitForSeconds(rejoinAfter);
+                ReportMatch("before leaving");
+                int coinsBefore = MyCoins();
+                Log("STEP", "leaving the match through the in-game menu");
+                InGameMenu leave = FindAnyObjectByType<InGameMenu>(FindObjectsInactive.Include);
+                if (leave != null) leave.QuitToMainMenu(); else PhotonNetwork.LeaveRoom();
+                yield return Step("back in the lobby scene", () => SceneManager.GetActiveScene().name == "Dash" && !PhotonNetwork.InRoom);
+                yield return new WaitForSeconds(3f);
+                yield return Step("managers available again", () => CoustomeRoomManager.Instance != null && CreateJoinManager.Instance != null);
+                bool newPlayer = !string.IsNullOrEmpty(rejoinAs);
+                if (newPlayer)
+                {
+                    nickName = rejoinAs;
+                    SetNickName();
+                    coinsBefore = 0; // a player new to this match starts with 0 match coins
+                }
+                yield return JoinRoomFromMenu(CoustomeRoomManager.Instance, CreateJoinManager.Instance, false);
+                yield return Step("back in the running match", () => SceneManager.GetActiveScene().name == "Play");
+                yield return new WaitForSeconds(6f);
+                ReportPlayers();
+                ReportMatch("after rejoining");
+                int coinsAfter = MyCoins();
+                if (coinsAfter != coinsBefore) Fail($"match coins wrong after joining again: expected {coinsBefore}, got {coinsAfter}");
+                else Log("OK", newPlayer ? $"new mid-match player starts with {coinsAfter} coins" : $"match coins kept across the rejoin: {coinsAfter}");
+                yield return Shot("rejoined");
             }
 
             if (!string.IsNullOrEmpty(endRoundMessage) && role == "host")
@@ -661,6 +773,130 @@ namespace PanicAtThePond.Testing
             yield return Shot("fisherman");
         }
 
+
+        // ------------------------------------------------------------------ 1.20 fixes checks
+
+        private static int MyCoins()
+        {
+            string me = PhotonNetwork.LocalPlayer != null ? PhotonNetwork.LocalPlayer.NickName : string.Empty;
+            return GS.Instance != null && GS.Instance.playerScores.TryGetValue(me, out int c) ? c : 0;
+        }
+
+        /// <summary>The match state the reconnect and worm-allocation rules are about.</summary>
+        private void ReportMatch(string when)
+        {
+            GameManager gm = GameManager.Instance;
+            string scores = GS.Instance == null ? "" : string.Join(",", GS.Instance.playerScores.Select(kv => kv.Key + "=" + kv.Value));
+            FishermanController fm = FishermanController.Instance;
+            Log("MATCH", $"[{when}] players={(PhotonNetwork.InRoom ? PhotonNetwork.CurrentRoom.PlayerCount : 0)} "
+                + $"totalPlayers={(gm != null ? gm.totalPlayers : -1)} fishermanWorms={(gm != null ? gm.fishermanWorms : -1)} "
+                + $"bucket={(fm != null && gm != null && gm.isFisherMan ? fm.worms.ToString() : "-")} "
+                + $"roomBucket={MatchSession.Get(MatchSession.FishermanWormsKey, -1)}/{MatchSession.Get(MatchSession.FishermanMaxWormsKey, -1)} "
+                + $"myFish={(gm != null && gm.myFish != null)} fisherman={(gm != null && gm.isFisherMan)} "
+                + $"scores={scores} myCoins={MyCoins()} sid={MatchSession.MySid} ingame={MatchSession.IsInGame} "
+                + $"gameOver={(gm != null && gm.gameOverPanel != null && gm.gameOverPanel.activeInHierarchy)}");
+        }
+
+        /// <summary>
+        /// Hook checks. Host is the fisherman (pair with -testcatchgold host), client a fish.
+        /// snag: the client parks its fish over the hook; the host reels; the client must be
+        ///       snagged with the snag timer, and the host's hook must stop.
+        /// bite: the client puts its mouth on the hook's worm; the normal timer must be used.
+        /// boost: the host reels and right-click-boosts twice; speeds are logged.
+        /// </summary>
+        private IEnumerator HookTest()
+        {
+            yield return Step("fisherman present", () => FishermanController.Instance != null);
+            yield return new WaitForSeconds(2f);
+            GameManager gm = GameManager.Instance;
+
+            if (gm.isFisherMan)
+            {
+                FishermanController fm = FishermanController.Instance;
+                fm.currentRod = fm.rightRod;
+                fm.castingMeter.value = 0.45f;
+                Log("STEP", "fisherman casts");
+                fm.LoadReleaseCast();
+                yield return Step("hook landed", () => Hook.Instance != null && Hook.Instance.IsOut && !Hook.Instance.IsComing);
+                Hook hook = Hook.Instance;
+                Log("MATCH", $"hook landed at {hook.transform.position} tip={hook.TipWorld}");
+
+                if (hookTest == "bite")
+                {
+                    // The escape minigame runs on the fish's side; the fisherman only sees the fight.
+                    yield return new WaitForSeconds(8f);
+                    yield return Shot("bite-fisherman");
+                    yield break;
+                }
+
+                yield return new WaitForSeconds(hookTest == "snag" ? 6f : 0.5f);
+                Log("STEP", "fisherman reels in (right-click)");
+                hook.LoadReturnToRod();
+                if (hookTest == "boost")
+                {
+                    yield return new WaitForSeconds(0.15f);
+                    float baseSpeed = hook.ReelSpeedNow;
+                    hook.TryReelBoost();
+                    float boosted = hook.ReelSpeedNow;
+                    yield return new WaitForSeconds(0.1f);
+                    hook.TryReelBoost(); // during the boost: must not stack or extend
+                    float again = hook.ReelSpeedNow;
+                    yield return new WaitForSeconds(Hook.ReelBoostDuration);
+                    float after = hook.ReelSpeedNow;
+                    Log("MATCH", $"reel speeds: base={baseSpeed} boosted={boosted} secondClick={again} afterBoost={after}");
+                    if (boosted <= baseSpeed || again != boosted || Mathf.Abs(after - baseSpeed) > 0.001f)
+                        Fail("right-click boost did not behave (should rise once, not stack, then end)");
+                    else Log("OK", "boost raises the speed once, does not stack, and ends");
+                    yield break;
+                }
+
+                // snag: the hook must stop on the fish instead of reaching the rod.
+                float t0 = Time.realtimeSinceStartup;
+                yield return Step("hook stopped by a snag", () => !hook.IsReturning && hook.IsOut);
+                Log("MATCH", $"hook stopped at {hook.transform.position} after {Time.realtimeSinceStartup - t0:0.00}s");
+                yield return Shot("snag-fisherman");
+            }
+            else
+            {
+                FishController me = gm.myFish;
+                yield return Step("hook in the water", () => Hook.Instance != null && Hook.Instance.IsOut);
+                yield return new WaitForSeconds(2.5f);
+                Hook hook = Hook.Instance;
+                if (hookTest == "bite")
+                {
+                    // Mouth onto the hook's worm: the collider sits at the mouth, so move by its offset.
+                    Transform worm = hook.wormParent.childCount > 0 ? hook.wormParent.GetChild(0) : hook.transform;
+                    Collider2D mouth = me.GetComponent<Collider2D>();
+                    me.transform.position += worm.position - (Vector3)mouth.bounds.center;
+                    yield return Step("escape minigame started", () => MiniGameManager.Instance.active);
+                    Log("MATCH", $"bite: minigame time limit {MiniGameManager.Instance.TimeLimit}s (normal fish timer {GS.Instance.scoreSystemSettings.GetFishTimerSeconds()}s)");
+                    if (Mathf.Abs(MiniGameManager.Instance.TimeLimit - GS.Instance.scoreSystemSettings.GetFishTimerSeconds()) > 0.001f)
+                        Fail("a normal bite did not use the normal escape timer");
+                    yield return Shot("bite-fish");
+                    yield break;
+                }
+
+                if (hookTest == "snag")
+                {
+                    // Park the body (not the mouth) just above the hook's point, in its way up.
+                    Vector3 tip = hook.TipWorld;
+                    me.transform.position = new Vector3(tip.x + 0.25f * Mathf.Sign(me.transform.localScale.x), tip.y + 0.35f, 0f);
+                    Log("STEP", $"fish parked over the hook point at {me.transform.position} (tip {tip})");
+                    yield return Step("snagged by the rising hook", () => MiniGameManager.Instance.active && me.catchadeFish);
+                    Log("MATCH", $"snag: minigame time limit {MiniGameManager.Instance.TimeLimit}s (snag timer {GS.Instance.scoreSystemSettings.GetSnagEscapeTimer()}s)");
+                    if (Mathf.Abs(MiniGameManager.Instance.TimeLimit - GS.Instance.scoreSystemSettings.GetSnagEscapeTimer()) > 0.001f)
+                        Fail("a snag did not use the snagging escape timer");
+                    yield return Shot("snag-fish");
+                }
+            }
+        }
+
+        private static bool MashOrFight()
+        {
+            return (MiniGameManager.Instance != null && MiniGameManager.Instance.active)
+                || (MashPhaseManager.Instance != null && MashPhaseManager.Instance.active);
+        }
+
         /// <summary>Every networked player object this side can see, and who owns it.</summary>
         private void ReportPlayers()
         {
@@ -906,6 +1142,8 @@ namespace PanicAtThePond.Testing
 
         private void SetNickName()
         {
+            // Copies on one PC share a Steam account; give each its own identity for the test.
+            MatchSession.SidOverride = "test:" + nickName;
             if (GS.Instance != null)
             {
                 GS.Instance.nickName = nickName;
@@ -1018,6 +1256,7 @@ namespace PanicAtThePond.Testing
                 while (true)
                 {
                     yield return new WaitForSeconds(8f);
+                    ReportMatch("hold");
                     ReportCosmetics();
                     yield return Shot("hold");
                 }

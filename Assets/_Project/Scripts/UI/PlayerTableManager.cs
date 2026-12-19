@@ -1,4 +1,4 @@
-﻿using Photon.Pun;
+using Photon.Pun;
 using Photon.Realtime;
 using System.Collections;
 using System.Collections.Generic;
@@ -75,6 +75,14 @@ public class PlayerTableManager : MonoBehaviourPunCallbacks
             Text[] texts = row.GetComponentsInChildren<Text>();
             texts[0].text = player.NickName;
 
+            // The player's avatar (Steam profile picture) replaces the placeholder icon. Steam may
+            // still be downloading a non-friend's picture, so the row retries for a few seconds.
+            UnityEngine.UI.Image icon = row.GetComponentInChildren<UnityEngine.UI.Image>(true);
+            if (icon != null)
+            {
+                StartCoroutine(ApplyAvatarWhenReady(icon, player));
+            }
+
             LegacyTextSharpener.SharpenSubtree(row.transform);
 
             /* if (texts.Length >= 3)
@@ -103,6 +111,21 @@ public class PlayerTableManager : MonoBehaviourPunCallbacks
         else
         {
             CreateJoinManager.Instance.requirePlayerText.text = curruntPlayer + " Players Required.";
+        }
+    }
+
+    private System.Collections.IEnumerator ApplyAvatarWhenReady(UnityEngine.UI.Image icon, Player player)
+    {
+        for (int attempt = 0; attempt < 20 && icon != null; attempt++)
+        {
+            Sprite avatar = PlayerAvatars.For(player);
+            if (avatar != null)
+            {
+                icon.sprite = avatar;
+                icon.preserveAspect = true;
+                yield break;
+            }
+            yield return new WaitForSeconds(0.5f);
         }
     }
 

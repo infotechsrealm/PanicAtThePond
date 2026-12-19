@@ -205,17 +205,20 @@ public class SettingsMenu : MonoBehaviour
                 {
                     Debug.Log("✅ Loading Dash scene - returning to lobby with all players in room");
                     Debug.Log($"Room Name: {PhotonNetwork.CurrentRoom.Name}, Players: {PhotonNetwork.CurrentRoom.PlayerCount}");
+                    MatchSession.OnMasterReturningToLobby();
                     PhotonNetwork.LoadLevel("Dash");
                 }
                 else if (inRoom)
                 {
                     Debug.Log("✅ Loading Dash scene - returning to lobby with all players in room");
                     Debug.Log($"Room Name: {PhotonNetwork.CurrentRoom.Name}, Players: {PhotonNetwork.CurrentRoom.PlayerCount}");
+                    MatchSession.OnMasterReturningToLobby();
                     PhotonNetwork.LoadLevel("Dash");
                 }
                 else if (isConnected)
                 {
                     Debug.LogWarning("⚠️ Connected but no room info - Attempting to load Dash anyway");
+                    MatchSession.OnMasterReturningToLobby();
                     PhotonNetwork.LoadLevel("Dash");
                 }
                 else

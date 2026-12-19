@@ -104,9 +104,7 @@ public class WormSpawner : MonoBehaviourPunCallbacks
 
                 if (activeWorms.Count < maxWorms)
                 {
-                    float x = Random.Range(-xRange, xRange);
-                    float y = Random.Range(-yRange, 0);
-                    Vector2 pos = new Vector2(x, y);
+                    Vector2 pos = PickReachableSpawnPoint();
 
                     if (GS.Instance.isLan)
                     {
@@ -128,6 +126,41 @@ public class WormSpawner : MonoBehaviourPunCallbacks
 
             yield return new WaitForSeconds(GetConfiguredSpawnInterval());
         }
+    }
+
+    /// <summary>How far above the sand a worm must be for a fish's mouth to reach it (the fish
+    /// is kept above the sand by its body, so its mouth never gets right down to the bottom).</summary>
+    private const float ReachableAboveSand = 0.45f;
+
+    /// <summary>
+    /// 1.20 fixes, item 19: a spawn point in the water the fish can actually reach. The old box
+    /// (y from -yRange to 0) reached into the higher parts of the sandy bank, where no fish can go.
+    /// </summary>
+    private Vector2 PickReachableSpawnPoint()
+    {
+        for (int attempt = 0; attempt < 12; attempt++)
+        {
+            float x = Random.Range(-xRange, xRange);
+            float y = Random.Range(-yRange, 0f);
+            if (!PondWaterArea.IsAvailable)
+            {
+                return new Vector2(x, y);
+            }
+
+            float floor = PondWaterArea.SandTopAt(x) + ReachableAboveSand;
+            if (PondWaterArea.TryGetFrame(out float left, out float right, out float surface))
+            {
+                x = Mathf.Clamp(x, left + 0.5f, right - 0.5f);
+                floor = PondWaterArea.SandTopAt(x) + ReachableAboveSand;
+                float ceiling = Mathf.Min(0f, surface - 0.6f);
+                if (floor >= ceiling)
+                {
+                    continue;
+                }
+                return new Vector2(x, Random.Range(floor, ceiling));
+            }
+        }
+        return new Vector2(0f, -1f);
     }
 
     private float GetConfiguredSpawnInterval()

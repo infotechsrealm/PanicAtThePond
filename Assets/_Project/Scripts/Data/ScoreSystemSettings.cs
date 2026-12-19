@@ -29,6 +29,14 @@ public class ScoreSystemSettings
     public const float DefaultTroutSpeed = 3f;
     public const float DefaultGoldenFishSpeed = 3f;
     public const float DefaultWormSpawnRate = 5f;
+    public const int DefaultWormsPerPlayer = 3;
+    public const float DefaultVerticalSwimSpeed = 1.2f;
+    public const float DefaultSnagEscapeTimer = 1.8f;
+    public const float DefaultBaseReelSpeed = 4.5f;
+    public const float DefaultReelBoost = 3f;
+    public const float DefaultJunkSpawnInterval = 60f;
+    public const int DefaultJunkSpawnThreshold = 70;
+    public const int DefaultJunkMaxCount = 2;
 
     public const string FishermanWinPointsKey = "ss_fisherman_win";
     public const string FishermanCatchFishPointsKey = "ss_fisherman_catch";
@@ -46,6 +54,14 @@ public class ScoreSystemSettings
     public const string GoldenFishSpeedKey = "ss_golden_speed";
     public const string TroutSpeedKey = "ss_trout_speed";
     public const string WormSpawnRateKey = "ss_worm_spawn_rate";
+    public const string WormsPerPlayerKey = "ss_worms_per_player";
+    public const string VerticalSwimSpeedKey = "ss_vertical_swim";
+    public const string SnagEscapeTimerKey = "ss_snag_timer";
+    public const string BaseReelSpeedKey = "ss_reel_speed";
+    public const string ReelBoostKey = "ss_reel_boost";
+    public const string JunkSpawnIntervalKey = "ss_junk_interval";
+    public const string JunkSpawnThresholdKey = "ss_junk_threshold";
+    public const string JunkMaxCountKey = "ss_junk_max";
 
     public string fishermanWinPoints = DefaultFishermanWinPoints.ToString();
     public string fishermanCatchFishPoints = DefaultFishermanCatchFishPoints.ToString();
@@ -63,6 +79,14 @@ public class ScoreSystemSettings
     public string goldenFishSpeed = DefaultGoldenFishSpeed.ToString();
     public string troutSpeed = DefaultTroutSpeed.ToString();
     public string wormSpawnRate = DefaultWormSpawnRate.ToString();
+    public string wormsPerPlayer = DefaultWormsPerPlayer.ToString();
+    public string verticalSwimSpeed = DefaultVerticalSwimSpeed.ToString();
+    public string snagEscapeTimer = DefaultSnagEscapeTimer.ToString();
+    public string baseReelSpeed = DefaultBaseReelSpeed.ToString();
+    public string reelBoost = DefaultReelBoost.ToString();
+    public string junkSpawnInterval = DefaultJunkSpawnInterval.ToString();
+    public string junkSpawnThreshold = DefaultJunkSpawnThreshold.ToString();
+    public string junkMaxCount = DefaultJunkMaxCount.ToString();
 
     public void Reset()
     {
@@ -82,6 +106,14 @@ public class ScoreSystemSettings
         goldenFishSpeed = DefaultGoldenFishSpeed.ToString();
         troutSpeed = DefaultTroutSpeed.ToString();
         wormSpawnRate = DefaultWormSpawnRate.ToString();
+        wormsPerPlayer = DefaultWormsPerPlayer.ToString();
+        verticalSwimSpeed = DefaultVerticalSwimSpeed.ToString();
+        snagEscapeTimer = DefaultSnagEscapeTimer.ToString();
+        baseReelSpeed = DefaultBaseReelSpeed.ToString();
+        reelBoost = DefaultReelBoost.ToString();
+        junkSpawnInterval = DefaultJunkSpawnInterval.ToString();
+        junkSpawnThreshold = DefaultJunkSpawnThreshold.ToString();
+        junkMaxCount = DefaultJunkMaxCount.ToString();
     }
 
     public void FillBlankValuesWithDefaults()
@@ -102,6 +134,14 @@ public class ScoreSystemSettings
         goldenFishSpeed = DefaultIfBlank(goldenFishSpeed, DefaultGoldenFishSpeed.ToString());
         troutSpeed = DefaultIfBlank(troutSpeed, DefaultTroutSpeed.ToString());
         wormSpawnRate = DefaultIfBlank(wormSpawnRate, DefaultWormSpawnRate.ToString());
+        wormsPerPlayer = DefaultIfBlank(wormsPerPlayer, DefaultWormsPerPlayer.ToString());
+        verticalSwimSpeed = DefaultIfBlank(verticalSwimSpeed, DefaultVerticalSwimSpeed.ToString());
+        snagEscapeTimer = DefaultIfBlank(snagEscapeTimer, DefaultSnagEscapeTimer.ToString());
+        baseReelSpeed = DefaultIfBlank(baseReelSpeed, DefaultBaseReelSpeed.ToString());
+        reelBoost = DefaultIfBlank(reelBoost, DefaultReelBoost.ToString());
+        junkSpawnInterval = DefaultIfBlank(junkSpawnInterval, DefaultJunkSpawnInterval.ToString());
+        junkSpawnThreshold = DefaultIfBlank(junkSpawnThreshold, DefaultJunkSpawnThreshold.ToString());
+        junkMaxCount = DefaultIfBlank(junkMaxCount, DefaultJunkMaxCount.ToString());
     }
 
     public void CopyFrom(ScoreSystemSettings other)
@@ -128,6 +168,14 @@ public class ScoreSystemSettings
         goldenFishSpeed = other.goldenFishSpeed ?? string.Empty;
         troutSpeed = other.troutSpeed ?? string.Empty;
         wormSpawnRate = other.wormSpawnRate ?? string.Empty;
+        wormsPerPlayer = other.wormsPerPlayer ?? string.Empty;
+        verticalSwimSpeed = other.verticalSwimSpeed ?? string.Empty;
+        snagEscapeTimer = other.snagEscapeTimer ?? string.Empty;
+        baseReelSpeed = other.baseReelSpeed ?? string.Empty;
+        reelBoost = other.reelBoost ?? string.Empty;
+        junkSpawnInterval = other.junkSpawnInterval ?? string.Empty;
+        junkSpawnThreshold = other.junkSpawnThreshold ?? string.Empty;
+        junkMaxCount = other.junkMaxCount ?? string.Empty;
     }
 
     public Hashtable ToPhotonProperties()
@@ -149,7 +197,15 @@ public class ScoreSystemSettings
             [BassSpeedKey] = bassSpeed ?? string.Empty,
             [GoldenFishSpeedKey] = goldenFishSpeed ?? string.Empty,
             [TroutSpeedKey] = troutSpeed ?? string.Empty,
-            [WormSpawnRateKey] = wormSpawnRate ?? string.Empty
+            [WormSpawnRateKey] = wormSpawnRate ?? string.Empty,
+            [WormsPerPlayerKey] = wormsPerPlayer ?? string.Empty,
+            [VerticalSwimSpeedKey] = verticalSwimSpeed ?? string.Empty,
+            [SnagEscapeTimerKey] = snagEscapeTimer ?? string.Empty,
+            [BaseReelSpeedKey] = baseReelSpeed ?? string.Empty,
+            [ReelBoostKey] = reelBoost ?? string.Empty,
+            [JunkSpawnIntervalKey] = junkSpawnInterval ?? string.Empty,
+            [JunkSpawnThresholdKey] = junkSpawnThreshold ?? string.Empty,
+            [JunkMaxCountKey] = junkMaxCount ?? string.Empty
         };
     }
 
@@ -176,6 +232,14 @@ public class ScoreSystemSettings
         goldenFishSpeed = GetStringValue(properties, GoldenFishSpeedKey, DefaultGoldenFishSpeed.ToString());
         troutSpeed = GetStringValue(properties, TroutSpeedKey, DefaultTroutSpeed.ToString());
         wormSpawnRate = GetStringValue(properties, WormSpawnRateKey, DefaultWormSpawnRate.ToString());
+        wormsPerPlayer = GetStringValue(properties, WormsPerPlayerKey, DefaultWormsPerPlayer.ToString());
+        verticalSwimSpeed = GetStringValue(properties, VerticalSwimSpeedKey, DefaultVerticalSwimSpeed.ToString());
+        snagEscapeTimer = GetStringValue(properties, SnagEscapeTimerKey, DefaultSnagEscapeTimer.ToString());
+        baseReelSpeed = GetStringValue(properties, BaseReelSpeedKey, DefaultBaseReelSpeed.ToString());
+        reelBoost = GetStringValue(properties, ReelBoostKey, DefaultReelBoost.ToString());
+        junkSpawnInterval = GetStringValue(properties, JunkSpawnIntervalKey, DefaultJunkSpawnInterval.ToString());
+        junkSpawnThreshold = GetStringValue(properties, JunkSpawnThresholdKey, DefaultJunkSpawnThreshold.ToString());
+        junkMaxCount = GetStringValue(properties, JunkMaxCountKey, DefaultJunkMaxCount.ToString());
     }
 
     public int GetFishermanWinPoints()
@@ -271,6 +335,33 @@ public class ScoreSystemSettings
     {
         return ParseFloatOrDefault(wormSpawnRate, DefaultWormSpawnRate, 0.25f, 60f);
     }
+
+    /// <summary>Worms the fisherman gets per fish player (client's "Worms Per Player", default 3).</summary>
+    public int GetWormsPerPlayer() => ParseIntOrDefault(wormsPerPlayer, DefaultWormsPerPlayer, 0, 99);
+
+    /// <summary>Speed of straight up/down swimming (W or S alone). Diagonals keep the full speed.</summary>
+    public float GetVerticalSwimSpeed() => ParseFloatOrDefault(verticalSwimSpeed, DefaultVerticalSwimSpeed, 0f, 100f);
+
+    /// <summary>Escape-minigame time when a fish is snagged by the reeling hook (decimals allowed).</summary>
+    public float GetSnagEscapeTimer() => ParseFloatOrDefault(snagEscapeTimer, DefaultSnagEscapeTimer, 0.01f, 60f);
+
+    /// <summary>Normal upward speed of the hook while reeling in.</summary>
+    public float GetBaseReelSpeed() => ParseFloatOrDefault(baseReelSpeed, DefaultBaseReelSpeed, 0.1f, 100f);
+
+    /// <summary>Extra upward speed for the brief right-click boost (boosts never stack).</summary>
+    public float GetReelBoost() => ParseFloatOrDefault(reelBoost, DefaultReelBoost, 0f, 100f);
+
+    /// <summary>Seconds between junk spawn rolls.</summary>
+    public float GetJunkSpawnInterval() => ParseFloatOrDefault(junkSpawnInterval, DefaultJunkSpawnInterval, 1f, 3600f);
+
+    /// <summary>A roll of 1-100 spawns junk when it is at least this value.</summary>
+    public int GetJunkSpawnThreshold() => ParseIntOrDefault(junkSpawnThreshold, DefaultJunkSpawnThreshold, 1, 101);
+
+    /// <summary>Chance per roll, in percent: rolls from threshold to 100 succeed.</summary>
+    public int GetJunkSpawnChancePercent() => Mathf.Clamp(101 - GetJunkSpawnThreshold(), 0, 100);
+
+    /// <summary>Most pieces of junk allowed in the pond at once.</summary>
+    public int GetJunkMaxCount() => ParseIntOrDefault(junkMaxCount, DefaultJunkMaxCount, 0, 50);
 
     private void ResolveMashRange(out float minValue, out float maxValue)
     {
