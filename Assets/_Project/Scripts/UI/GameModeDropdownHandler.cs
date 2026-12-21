@@ -1,4 +1,4 @@
-﻿using Mirror;
+using Mirror;
 using Photon.Pun;
 using UnityEngine;
 using UnityEngine.UI;
@@ -41,6 +41,41 @@ public class GameModeDropdownHandler : MonoBehaviourPunCallbacks
     }
 
     [SerializeField] private int gameModeDropDownIndex = 0;
+
+    /// <summary>A lobby opening shows the mode actually chosen (it used to show the first option
+    /// while the description underneath already said Deep Sea Fishing).</summary>
+    public override void OnEnable()
+    {
+        base.OnEnable();
+        ShowMode(GS.Instance != null ? GS.Instance.currentGameMode : 0);
+    }
+
+    /// <summary>Puts the dropdown and its texts on a mode without broadcasting it.</summary>
+    public void ShowMode(int mode)
+    {
+        if (gameModeDropdown == null || mode < 0 || mode >= gameModeDropdown.options.Count)
+        {
+            return;
+        }
+        gameModeDropdown.SetValueWithoutNotify(mode);
+        gameModeDropdown.RefreshShownValue();
+        ApplyTexts(mode);
+    }
+
+    private void ApplyTexts(int mode)
+    {
+        gameModeDropDownIndex = mode;
+        string[] titles = { "Quick Survivalist", "Quick Cast", "Deep Sea Fishing" };
+        string[] descriptions =
+        {
+            "A single chaotic round where Fish and Fisherman clash. Win or lose-no points.",
+            "Compete in 1 rounds and snag some points.",
+            "Compete across 5 rounds and catch a bunch of points."
+        };
+        if (gameModeTitleText != null) gameModeTitleText.text = titles[mode];
+        if (gameModeDescriptionText != null) gameModeDescriptionText.text = descriptions[mode];
+    }
+
     public void OnGameModeChanged(int index)
     {
         string selectedOption = gameModeDropdown.options[index].text;

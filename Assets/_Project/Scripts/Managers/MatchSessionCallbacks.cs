@@ -27,9 +27,20 @@ public class MatchSessionCallbacks : MonoBehaviourPunCallbacks
         instance = go.AddComponent<MatchSessionCallbacks>();
     }
 
+    public override void OnLeftRoom()
+    {
+        if (GS.Instance != null && GS.Instance.reloadMenuAfterLeaving)
+        {
+            GS.Instance.reloadMenuAfterLeaving = false;
+            UnityEngine.SceneManagement.SceneManager.LoadScene("Dash");
+        }
+    }
+
     public override void OnJoinedRoom()
     {
+        MakeMyIdentityUnique();
         MatchSession.PublishMySid();
+        MakeMyNameUnique();
         if (GS.Instance == null || GS.Instance.isLan)
         {
             return;
@@ -42,6 +53,57 @@ public class MatchSessionCallbacks : MonoBehaviourPunCallbacks
             MatchSession.RestoreMatchStateForLateJoiner();
             GS.Instance.LoadScoreSystemSettingsFromPhotonRoomProperties();
         }
+    }
+
+    /// <summary>
+    /// Client, Dec 21 (item 10): scores, chests and the winner are keyed by display name, so two
+    /// players with the same Steam name merged into one chest. A duplicate name gets " 2", " 3"...
+    /// </summary>
+    private static void MakeMyNameUnique()
+    {
+        if (!PhotonNetwork.InRoom)
+        {
+            return;
+        }
+
+        string baseName = PhotonNetwork.LocalPlayer.NickName;
+        string name = baseName;
+        int n = 2;
+        while (NameTaken(name))
+        {
+            name = baseName + " " + n++;
+        }
+
+        if (name != baseName)
+        {
+            PhotonNetwork.NickName = name;
+            if (GS.Instance != null) GS.Instance.nickName = name;
+            Debug.Log($"[MatchSession] Name '{baseName}' is taken in this room - playing as '{name}'.");
+        }
+    }
+
+    private static void MakeMyIdentityUnique()
+    {
+        MatchSession.SidSuffix = string.Empty;
+        string mine = MatchSession.MySid;
+        foreach (Photon.Realtime.Player p in PhotonNetwork.PlayerListOthers)
+        {
+            if (MatchSession.SidOf(p) == mine)
+            {
+                MatchSession.SidSuffix = "#" + PhotonNetwork.LocalPlayer.ActorNumber;
+                Debug.Log($"[MatchSession] Identity {mine} is already in this room (same Steam account) - using {MatchSession.MySid}.");
+                return;
+            }
+        }
+    }
+
+    private static bool NameTaken(string name)
+    {
+        foreach (Photon.Realtime.Player p in PhotonNetwork.PlayerListOthers)
+        {
+            if (p.NickName == name) return true;
+        }
+        return false;
     }
 }
 

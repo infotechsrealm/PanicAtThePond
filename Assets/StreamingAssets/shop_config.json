@@ -13,7 +13,8 @@
       "iconResource": "ShopUI/FisherMan_Hat_-Blue_Cap",
       "inRotation": true,
       "unlockedByDefault": false,
-      "spawnWeight": 850
+      "rarity": 850,
+      "rarityTitle": "Common - Driftwood"
     },
     {
       "id": "FisherMan_Hat_-Red_Cap",
@@ -23,7 +24,8 @@
       "iconResource": "ShopUI/FisherMan_Hat_-Red_Cap",
       "inRotation": true,
       "unlockedByDefault": false,
-      "spawnWeight": 850
+      "rarity": 850,
+      "rarityTitle": "Common - Driftwood"
     },
     {
       "id": "FisherMan_Hat_-Gold_Cap",
@@ -33,7 +35,8 @@
       "iconResource": "ShopUI/FisherMan_Hat_-Gold_Cap",
       "inRotation": true,
       "unlockedByDefault": false,
-      "spawnWeight": 850
+      "rarity": 850,
+      "rarityTitle": "Common - Driftwood"
     },
     {
       "id": "FisherMan_Hat_-Chef_Hat",
@@ -43,7 +46,8 @@
       "iconResource": "ShopUI/FisherMan_Hat_-Chef_Hat",
       "inRotation": true,
       "unlockedByDefault": false,
-      "spawnWeight": 550
+      "rarity": 550,
+      "rarityTitle": "Uncommon - Seashell"
     },
     {
       "id": "FisherMan_Hat_-Ranger_Hat",
@@ -53,7 +57,8 @@
       "iconResource": "ShopUI/FisherMan_Hat_-Ranger_Hat",
       "inRotation": true,
       "unlockedByDefault": false,
-      "spawnWeight": 550
+      "rarity": 550,
+      "rarityTitle": "Uncommon - Seashell"
     },
     {
       "id": "FisherMan_Hat_-Soda_Hat",
@@ -63,7 +68,8 @@
       "iconResource": "ShopUI/FisherMan_Hat_-Soda_Hat",
       "inRotation": true,
       "unlockedByDefault": false,
-      "spawnWeight": 250
+      "rarity": 250,
+      "rarityTitle": "Rare - Sunken Treasure"
     },
     {
       "id": "FisherMan_Hat_-Fish_Hat",
@@ -73,7 +79,8 @@
       "iconResource": "ShopUI/FisherMan_Hat_-Fish_Hat",
       "inRotation": true,
       "unlockedByDefault": false,
-      "spawnWeight": 250
+      "rarity": 250,
+      "rarityTitle": "Rare - Sunken Treasure"
     },
     {
       "id": "TurtleHat",
@@ -83,7 +90,8 @@
       "iconResource": "ShopUI/TurtleHat",
       "inRotation": true,
       "unlockedByDefault": false,
-      "spawnWeight": 250
+      "rarity": 250,
+      "rarityTitle": "Rare - Sunken Treasure"
     },
     {
       "id": "FisherMan_Hat_-Default_-_Fishing_Hat",
@@ -93,7 +101,8 @@
       "iconResource": "ShopUI/FisherMan_Hat_-Default_-_Fishing_Hat",
       "inRotation": false,
       "unlockedByDefault": true,
-      "spawnWeight": 1000
+      "rarity": 1000,
+      "rarityTitle": "Common - Driftwood"
     },
     {
       "id": "paper_boat",
@@ -103,7 +112,8 @@
       "iconResource": "ShopIcons/FishHats/paper_boat",
       "inRotation": true,
       "unlockedByDefault": false,
-      "spawnWeight": 850
+      "rarity": 850,
+      "rarityTitle": "Common - Driftwood"
     },
     {
       "id": "cap",
@@ -113,7 +123,8 @@
       "iconResource": "ShopIcons/FishHats/cap",
       "inRotation": true,
       "unlockedByDefault": false,
-      "spawnWeight": 850
+      "rarity": 850,
+      "rarityTitle": "Common - Driftwood"
     },
     {
       "id": "hat",
@@ -123,7 +134,8 @@
       "iconResource": "ShopIcons/FishHats/hat",
       "inRotation": true,
       "unlockedByDefault": false,
-      "spawnWeight": 550
+      "rarity": 550,
+      "rarityTitle": "Uncommon - Seashell"
     },
     {
       "id": "hat2",
@@ -133,7 +145,8 @@
       "iconResource": "ShopIcons/FishHats/hat2",
       "inRotation": true,
       "unlockedByDefault": false,
-      "spawnWeight": 550
+      "rarity": 550,
+      "rarityTitle": "Uncommon - Seashell"
     },
     {
       "id": "beret",
@@ -143,7 +156,8 @@
       "iconResource": "ShopIcons/FishHats/beret",
       "inRotation": true,
       "unlockedByDefault": false,
-      "spawnWeight": 250
+      "rarity": 250,
+      "rarityTitle": "Rare - Sunken Treasure"
     }
   ]
 }

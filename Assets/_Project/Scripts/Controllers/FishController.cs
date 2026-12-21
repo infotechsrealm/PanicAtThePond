@@ -352,8 +352,50 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
     /// still hook is not snagged. The fish then goes into the usual hooked fight and escape
     /// minigame, with Debug Mode's "Snagging Escape Timer" instead of the normal timer.
     /// </summary>
+    // Client, Dec 21 (items 9, 11): the hook this fish last fought is ignored until it has left the
+    // water - after an escape it reels up straight through the fish and snagged it again and again.
+    private Hook foughtHook;
+    private float snagImmuneUntil;
+    private readonly System.Collections.Generic.Dictionary<Hook, float> hookRise = new System.Collections.Generic.Dictionary<Hook, float>();
+
+    /// <summary>True when this hook's point has been moving up (being reeled) in the last frames.</summary>
+    private bool IsHookRising(Hook hook)
+    {
+        return hook != null && hookRise.TryGetValue(hook, out float rise) && rise >= SnagMinRiseSpeed;
+    }
+
+    /// <summary>The rising hook nearest to a point, or null (for a worm that was just let go).</summary>
+    private Hook RisingHookNear(Vector3 point, float within)
+    {
+        Hook best = null;
+        float bestDistance = within;
+        foreach (Hook hook in snagHooks)
+        {
+            if (hook == null || !IsHookRising(hook)) continue;
+            float d = Vector2.Distance(hook.TipWorld, point);
+            if (d < bestDistance) { bestDistance = d; best = hook; }
+        }
+        return best;
+    }
+
+    /// <summary>Called when a fight ends (escaped or not): no new snag for a moment.</summary>
+    public void OnFightEnded()
+    {
+        snagImmuneUntil = Time.time + 2f;
+    }
+
+    private bool FightInProgress =>
+        catchadeFish
+        || (MiniGameManager.Instance != null && MiniGameManager.Instance.active)
+        || (MashPhaseManager.Instance != null && MashPhaseManager.Instance.active);
+
     private bool CheckSnagged()
     {
+        if (foughtHook != null && !foughtHook.IsOut)
+        {
+            foughtHook = null; // that hook is out of the water: it can snag us again on its next cast
+        }
+
         if (isFisherMan || isDead || catchadeFish || FishermanController.Instance == null
             || (MiniGameManager.Instance != null && MiniGameManager.Instance.active)
             || (MashPhaseManager.Instance != null && MashPhaseManager.Instance.active))
@@ -385,7 +427,8 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
             }
 
             float rise = (tip.y - previousTip.y) / Mathf.Max(Time.fixedDeltaTime, 0.0001f);
-            if (rise < SnagMinRiseSpeed || !BodyContains(tip))
+            hookRise[hook] = rise;
+            if (rise < SnagMinRiseSpeed || hook == foughtHook || Time.time < snagImmuneUntil || !BodyContains(tip))
             {
                 continue;
             }
@@ -426,7 +469,13 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
 
     private void Snag(Hook hook)
     {
+        if (FightInProgress)
+        {
+            return;
+        }
+
         Debug.Log("[Snag] Snagged by the rising hook.");
+        foughtHook = hook;
         catchadeFish = true;
         canMove = false;
         rb.linearVelocity = Vector2.zero;
@@ -458,6 +507,39 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
         MiniGameManager.Instance.StartMiniGame(snagSeconds);
     }
 
+    // ---------- drawing order by size (client, Dec 21, item 5) ----------
+
+    /// <summary>Body sorting order per species: the bigger fish (bass) draws in front of the trout.
+    /// Hats and other parts keep their offset from the body. Junk is 0, the fisherman's water
+    /// overlay 10, so both species stay between them.</summary>
+    public const int TroutSortingOrder = 1;
+    public const int BassSortingOrder = 4; // hat at 6: above a trout AND its hat (3)
+
+    private void LateUpdate()
+    {
+        SpriteRenderer body = bodyRenderer != null ? bodyRenderer : GetComponent<SpriteRenderer>();
+        if (body == null)
+        {
+            return;
+        }
+
+        int wanted = CosmeticRuntimeApplier.IsTroutFish(gameObject) ? TroutSortingOrder : BassSortingOrder;
+        int delta = wanted - body.sortingOrder;
+        if (delta == 0)
+        {
+            return;
+        }
+
+        foreach (SpriteRenderer r in GetComponentsInChildren<SpriteRenderer>(true))
+        {
+            if (r.GetComponentInParent<JunkManager>() != null) continue; // carried junk keeps its own order
+            r.sortingOrder += delta;
+        }
+    }
+
+    /// <summary>Swim sound loudness relative to the SFX volume setting.</summary>
+    public const float SwimSoundVolume = 0.3f;
+
     private Vector3 lastSwimSoundPosition;
     private bool hasSwimSoundPosition;
 
@@ -486,7 +568,8 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
         {
             if (!audioSourceForFishMove.isPlaying)
             {
-                GS.Instance.SetSFXVolume(audioSourceForFishMove);
+                // Client, Dec 21 (item 14): "make sure it's fairly quiet" - a third of the SFX volume.
+                audioSourceForFishMove.volume = PlayerPrefs.GetFloat("SFXVolume", 1f) * SwimSoundVolume;
                 if (audioSourceForFishMove.time > 0f)
                 {
                     audioSourceForFishMove.UnPause();
@@ -648,6 +731,26 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
 
             if (other.CompareTag("HookWorm"))
             {
+                // Only one fight at a time (the minigame used to start twice).
+                if (FightInProgress)
+                {
+                    return;
+                }
+
+                // A rising hook is a snag, never a bite: the fish did not go and eat the bait.
+                Hook bitHook = other.GetComponentInParent<Hook>();
+                Hook rising = bitHook != null && IsHookRising(bitHook) ? bitHook : RisingHookNear(other.transform.position, 1.2f);
+                if (rising != null)
+                {
+                    if (rising != foughtHook && Time.time >= snagImmuneUntil) Snag(rising);
+                    return;
+                }
+                if (bitHook != null && (bitHook == foughtHook || Time.time < snagImmuneUntil))
+                {
+                    return; // the hook we just escaped from
+                }
+                foughtHook = bitHook;
+
                 PlaySFX(fishEatWarmSound);
                 animator.SetTrigger("isEat");
 

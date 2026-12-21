@@ -429,7 +429,6 @@ public class CoustomeRoomManager : MonoBehaviourPunCallbacks
 
     public override void OnJoinedRoom()
     {
-        MatchSession.PublishMySid();
 
         // The room is in the middle of a match: Photon's scene sync is already loading the Play
         // scene for us, and GameManager spawns us straight into the round. Showing the lobby here
@@ -673,6 +672,13 @@ public class CoustomeRoomManager : MonoBehaviourPunCallbacks
     {
         Debug.Log("ForceAllLeave called");
 
+        if (!PhotonNetwork.IsMasterClient && GS.Instance != null)
+        {
+            GS.Instance.hostLeftMessagePending = true;
+            GS.Instance.hostLeftMessage = "The host left the game.";
+            GS.Instance.reloadMenuAfterLeaving = true;
+        }
+
         // Local execution sab players ke liye
         if (Preloader.Instence == null && GS.Instance != null && GS.Instance.preloder != null)
         {
@@ -700,6 +706,15 @@ public class CoustomeRoomManager : MonoBehaviourPunCallbacks
     public void LeaveRoomRPC()
     {
         Debug.Log("Leaving room...");
+
+        // Client, Dec 21 (item 6): the host closed the lobby - everyone else goes to the main menu
+        // and is told why (MatchSessionCallbacks reloads it once the room is left).
+        if (!PhotonNetwork.IsMasterClient && GS.Instance != null)
+        {
+            GS.Instance.hostLeftMessagePending = true;
+            GS.Instance.hostLeftMessage = "The host closed the lobby.";
+            GS.Instance.reloadMenuAfterLeaving = true;
+        }
 
         if (Preloader.Instence == null)
         {

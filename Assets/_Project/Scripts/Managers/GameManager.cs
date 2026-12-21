@@ -187,6 +187,42 @@ public class GameManager : MonoBehaviourPunCallbacks
     /// <summary>Seconds a fisherman who dropped out has to come back before the fish win the round.</summary>
     public const float FishermanReturnGraceSeconds = 30f;
 
+    /// <summary>The host (room creator), while not master, asks the master to end the match for all.</summary>
+    public void RequestReturnAllToLobby()
+    {
+        if (GS.Instance.isLan || !PhotonNetwork.InRoom)
+        {
+            return;
+        }
+        pendingLobbyReturn = true;
+        photonView.RPC(nameof(ReturnAllToLobbyRPC), RpcTarget.MasterClient);
+        PhotonNetwork.SendAllOutgoingCommands();
+    }
+
+    private bool pendingLobbyReturn;
+
+    /// <summary>The host is master again: now take everyone to the lobby (in that order, so the
+    /// lobby opens as the host's lobby, with Start and Debug Mode).</summary>
+    private void ReturnToLobbyAsMaster()
+    {
+        pendingLobbyReturn = false;
+        MatchSession.OnMasterReturningToLobby();
+        PhotonNetwork.LoadLevel("Dash");
+        PhotonNetwork.SendAllOutgoingCommands();
+    }
+
+    [PunRPC]
+    private void ReturnAllToLobbyRPC(PhotonMessageInfo info)
+    {
+        if (!PhotonNetwork.IsMasterClient || !MatchSession.IsHost(info.Sender))
+        {
+            return; // only the room's host may send everyone back
+        }
+
+        Debug.Log("[Lobby] The host asked to go back to the lobby - handing him the master role.");
+        PhotonNetwork.SetMasterClient(info.Sender); // he loads the lobby once he is master
+    }
+
     private Coroutine soloWinRoutine;
     private bool fishermanAbsentHandled;
 
@@ -338,6 +374,7 @@ public class GameManager : MonoBehaviourPunCallbacks
 
         Debug.Log("[Leave] The host left the match - returning to the main menu (no winner, no Worm Bank deposit).");
         GS.Instance.hostLeftMessagePending = true;
+        GS.Instance.hostLeftMessage = "The host left the game.";
         if (ScoreManager.Instance != null)
         {
             ScoreManager.Instance.CancelCoinDeposit();
@@ -2118,6 +2155,12 @@ public class GameManager : MonoBehaviourPunCallbacks
             if (GameOver.Instance != null)
             {
                 GameOver.Instance.UpdateButtonVisibility();
+            }
+
+            if (pendingLobbyReturn)
+            {
+                ReturnToLobbyAsMaster();
+                return;
             }
 
             if (resumeAsFisherman)

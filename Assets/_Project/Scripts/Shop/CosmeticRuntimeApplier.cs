@@ -261,9 +261,22 @@ public class CosmeticRuntimeApplier : MonoBehaviour
             }
         }
         selectedFishermanHat = sprite;
-        selectedFishermanHair = null;
+        // Client, Dec 21: a hair COLOUR (red/black) is kept when a hat is chosen - the v2 rig draws
+        // the hat over the coloured hair. Only old-style hair cosmetics still replace each other.
+        if (!IsHairColor(selectedFishermanHair))
+        {
+            selectedFishermanHair = null;
+            SaveSelectedSpriteName(SelectedFishermanHairPrefKey, null);
+        }
         SaveSelectedSpriteName(SelectedFishermanHatPrefKey, sprite);
-        SaveSelectedSpriteName(SelectedFishermanHairPrefKey, null);
+    }
+
+    /// <summary>True for the red/black hair colours, which combine with any hat.</summary>
+    public static bool IsHairColor(Sprite hair)
+    {
+        if (hair == null) return false;
+        string n = hair.name.ToLowerInvariant();
+        return n.Contains("red") || n.Contains("black");
     }
 
     public static Sprite GetSelectedFishermanHat()
@@ -283,9 +296,12 @@ public class CosmeticRuntimeApplier : MonoBehaviour
             }
         }
         selectedFishermanHair = sprite;
-        selectedFishermanHat = null;
+        if (!IsHairColor(sprite))
+        {
+            selectedFishermanHat = null;
+            SaveSelectedSpriteName(SelectedFishermanHatPrefKey, null);
+        }
         SaveSelectedSpriteName(SelectedFishermanHairPrefKey, sprite);
-        SaveSelectedSpriteName(SelectedFishermanHatPrefKey, null);
     }
 
     public static Sprite GetSelectedFishermanHair()
@@ -764,26 +780,35 @@ public class CosmeticRuntimeApplier : MonoBehaviour
 
         if (hairSprite != null)
         {
-            ClearFishermanHatLayer(fisherman);
             string currentHairName = hairSprite.name.ToLowerInvariant();
             if (currentHairName.Contains("red") || currentHairName.Contains("black"))
             {
+                // The colour is already on the hair layer (ApplyV2RigHairColor); a hat, if any, goes
+                // on top of it below.
                 RemoveCosmetic(fisherman, FishermanHairChildName);
-                RemoveCosmetic(fisherman, FishermanHatChildName);
-                return;
+                if (hatSprite == null)
+                {
+                    ClearFishermanHatLayer(fisherman);
+                    RemoveCosmetic(fisherman, FishermanHatChildName);
+                    return;
+                }
             }
+            else
+            {
+            ClearFishermanHatLayer(fisherman);
 
             RemoveCosmetic(fisherman, FishermanHatChildName);
             CosmeticTransform hairTransform = GetFishermanHairTransform(hairSprite);
             CreateOrUpdateCosmetic(fisherman, FishermanHairChildName, hairSprite, hairTransform.Position, hairTransform.Rotation, hairTransform.Scale, FishermanHairSortingOffset, true);
             return;
+            }
         }
 
         if (hatSprite != null)
         {
             if (TryApplyFishermanHatLayer(fisherman, hatSprite))
             {
-                RemoveCosmetic(fisherman, FishermanHairChildName);
+                if (!IsHairColor(hairSprite)) RemoveCosmetic(fisherman, FishermanHairChildName);
                 return;
             }
 

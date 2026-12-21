@@ -43,10 +43,16 @@ public static class MatchSession
     /// <summary>Test harness only: two copies on one PC share a Steam account, so it sets per-nick ids.</summary>
     public static string SidOverride;
 
+    /// <summary>Added when another player in the room already has this identity: two copies of the
+    /// game on one Steam account (how the client tests alone) must still count as two players.</summary>
+    public static string SidSuffix = string.Empty;
+
     private const string DeviceIdPref = "patp_device_id";
 
     /// <summary>This player's identity: the Steam ID when Steam is running, else a per-install id.</summary>
-    public static string MySid
+    public static string MySid => BaseSid + SidSuffix;
+
+    private static string BaseSid
     {
         get
         {

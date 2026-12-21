@@ -43,7 +43,12 @@ public class SettingsMenu : MonoBehaviour
         controlsButton.onClick.AddListener(onControlPressed);
         achivementButton.onClick.AddListener(onAchivementsPressed);
         modeButton.onClick.AddListener(ChangeMode);
-        lobbyButton.onClick.AddListener(GotoLobby);
+        // Client, Dec 21 (item 12): ask first, and work for the host while he plays a fish.
+        for (int i = lobbyButton.onClick.GetPersistentEventCount() - 1; i >= 0; i--)
+        {
+            lobbyButton.onClick.SetPersistentListenerState(i, UnityEngine.Events.UnityEventCallState.Off);
+        }
+        lobbyButton.onClick.AddListener(AskGotoLobby);
         closeButton.onClick.AddListener(Quit);
         modeButtonText.text = GS.Instance.isFullscreen ? "Windowed Mode" : "Fullscreen Mode";
 
@@ -71,6 +76,55 @@ public class SettingsMenu : MonoBehaviour
     private void OnEnable()
     {
         BackManager.EnsureInstance().RegisterScreen(backButton);
+        ShowGameModeTitle();
+    }
+
+    private Text gameModeTitle;
+
+    /// <summary>Client, Dec 21 (item 8): the in-game menu names the mode being played.</summary>
+    private void ShowGameModeTitle()
+    {
+        if (GS.Instance == null || UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != "Play")
+        {
+            return;
+        }
+
+        if (gameModeTitle == null)
+        {
+            GameObject go = new GameObject("Game Mode Title", typeof(RectTransform));
+            RectTransform rect = (RectTransform)go.transform;
+            rect.SetParent(transform, false);
+            rect.anchorMin = new Vector2(0.25f, 0.88f);
+            rect.anchorMax = new Vector2(0.75f, 0.97f);
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            gameModeTitle = go.AddComponent<Text>();
+            GameFonts.Apply(gameModeTitle);
+            gameModeTitle.alignment = TextAnchor.MiddleCenter;
+            gameModeTitle.resizeTextForBestFit = true;
+            gameModeTitle.resizeTextMinSize = 20;
+            gameModeTitle.resizeTextMaxSize = 80;
+            gameModeTitle.color = Color.white;
+            gameModeTitle.raycastTarget = false;
+            Outline outline = go.AddComponent<Outline>();
+            outline.effectColor = new Color(0f, 0f, 0f, 0.6f);
+        }
+
+        int mode = GS.Instance.currentGameMode;
+        string title = mode == 2 ? "DEEP SEA FISHING" : mode == 1 ? "QUICK CAST" : "QUICK SURVIVALIST";
+        if (mode == 2)
+        {
+            title += "  -  ROUND " + Mathf.Clamp(GS.Instance.currentRound, 1, 5) + " / 5";
+        }
+        gameModeTitle.text = title;
+        gameModeTitle.transform.SetAsLastSibling();
+    }
+
+    private void AskGotoLobby()
+    {
+        if (!ConfirmPopup.Show(transform, "Are you sure you want to go back to the lobby?", GotoLobby))
+        {
+            GotoLobby();
+        }
     }
 
     private void OnMusicVolumeChanged(float value)
@@ -199,7 +253,13 @@ public class SettingsMenu : MonoBehaviour
 
             Debug.Log($"Room state check - InRoom: {inRoom}, HasRoomInfo: {hasRoomInfo}, IsConnected: {isConnected}");
 
-            if (GS.Instance.isMasterClient && PhotonNetwork.IsMasterClient)
+            if (GS.Instance.isMasterClient && !PhotonNetwork.IsMasterClient && GameManager.Instance != null)
+            {
+                // The host is playing a fish: the fisherman holds the master role, so ask him to
+                // take everyone back (and hand the host role back for the lobby).
+                GameManager.Instance.RequestReturnAllToLobby();
+            }
+            else if (GS.Instance.isMasterClient && PhotonNetwork.IsMasterClient)
             {
                 if (hasRoomInfo && isConnected)
                 {

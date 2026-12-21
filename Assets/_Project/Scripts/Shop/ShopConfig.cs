@@ -33,10 +33,14 @@ public class ShopConfig
         public bool unlockedByDefault;
 
         /// <summary>
-        /// How likely the hat is to be one of the shop's picks, 1-1000 (higher = more common). Also
-        /// decides its rarity: see <see cref="CosmeticRarity"/>. Missing in old files = 500.
+        /// Rarity 1-1000, edited in the file (client, Dec 21): how likely the hat is to be one of the
+        /// shop's picks (higher = more common). The game fills in <see cref="rarityTitle"/> from it.
         /// </summary>
-        public int spawnWeight = 500;
+        public int rarity = 500;
+
+        /// <summary>Written by the game from <see cref="rarity"/>, e.g. "Rare - Sunken Treasure".
+        /// Edit the number, not this.</summary>
+        public string rarityTitle;
     }
 
     [SerializeField] private int configVersion = 1;
@@ -82,9 +86,31 @@ public class ShopConfig
 
             config.rotationSlots = Mathf.Max(1, config.rotationSlots);
             config.rotationIntervalHours = Mathf.Max(1, config.rotationIntervalHours);
+            bool titlesChanged = false;
             foreach (HatEntry hat in config.hats)
             {
-                if (hat != null) hat.spawnWeight = Mathf.Clamp(hat.spawnWeight <= 0 ? 500 : hat.spawnWeight, 1, 1000);
+                if (hat == null) continue;
+                hat.rarity = Mathf.Clamp(hat.rarity <= 0 ? 500 : hat.rarity, 1, 1000);
+                string title = CosmeticRarity.Describe(hat.rarity);
+                if (hat.rarityTitle != title)
+                {
+                    hat.rarityTitle = title;
+                    titlesChanged = true;
+                }
+            }
+
+            // Fill in the matching rarity title under each number, so the file always says what the
+            // number means. Best effort: a read-only install simply keeps the old titles.
+            if (titlesChanged)
+            {
+                try
+                {
+                    File.WriteAllText(path, JsonUtility.ToJson(config, true));
+                }
+                catch (Exception e)
+                {
+                    Debug.LogWarning($"[ShopConfig] Could not write rarity titles back: {e.Message}");
+                }
             }
             cached = config;
             Debug.Log($"[ShopConfig] Loaded {config.hats.Count} hats, {config.rotationSlots} rotation slots, {config.rotationIntervalHours}h interval.");
@@ -130,11 +156,11 @@ public static class CosmeticRarity
 {
     public static string Describe(int spawnWeight)
     {
-        if (spawnWeight >= 701) return "Common \u2014 Driftwood";
-        if (spawnWeight >= 401) return "Uncommon \u2014 Seashell";
-        if (spawnWeight >= 151) return "Rare \u2014 Sunken Treasure";
-        if (spawnWeight >= 31) return "Epic \u2014 Pearl";
-        return "Legendary \u2014 Atlantis";
+        if (spawnWeight >= 701) return "Common - Driftwood";
+        if (spawnWeight >= 401) return "Uncommon - Seashell";
+        if (spawnWeight >= 151) return "Rare - Sunken Treasure";
+        if (spawnWeight >= 31) return "Epic - Pearl";
+        return "Legendary - Atlantis";
     }
 }
 

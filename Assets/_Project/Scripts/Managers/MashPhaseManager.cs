@@ -289,6 +289,7 @@ public class MashPhaseManager : MonoBehaviourPunCallbacks
                 HungerSystem.Instance.canDecrease =  GameManager.Instance.myFish.canMove = true;
                 GameManager.Instance.myFish.animator.SetBool("isFight", false);
                 GameManager.Instance.myFish.catchadeFish = false;
+                GameManager.Instance.myFish.OnFightEnded();
                 Debug.Log("Fisherman won the mash phase! Caught fish.");
             }
 
@@ -349,6 +350,7 @@ public class MashPhaseManager : MonoBehaviourPunCallbacks
                 GS.Instance.hooksEscaped[myName]++;
 
                 GameManager.Instance.myFish.catchadeFish = false;
+                GameManager.Instance.myFish.OnFightEnded();
                 HungerSystem.Instance.AddHunger(75f);
                 HungerSystem.Instance.canDecrease = GameManager.Instance.myFish.canMove = true;
                 GameManager.Instance.myFish.animator.SetBool("isFight", false);

@@ -1,4 +1,4 @@
-﻿using Mirror;
+using Mirror;
 using Photon.Pun;
 using Photon.Realtime;
 using UnityEngine;
@@ -299,10 +299,10 @@ public class CreateJoinManager : MonoBehaviourPunCallbacks
     {
         GS gsObj = GS.Instance;
         gsObj.currentGameMode = mode;
-        if (GameModeDropdownHandler.Instance != null && GameModeDropdownHandler.Instance.gameModeDropdown != null)
+        // Every lobby's dropdown (host and client lobby each have one; Instance is only the last).
+        foreach (GameModeDropdownHandler handler in FindObjectsByType<GameModeDropdownHandler>(FindObjectsInactive.Include, FindObjectsSortMode.None))
         {
-            // Just updating the value will trigger OnGameModeChanged locally to update the texts
-            GameModeDropdownHandler.Instance.gameModeDropdown.value = mode;
+            handler.ShowMode(mode);
         }
     }
 

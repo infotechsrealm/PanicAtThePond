@@ -215,12 +215,12 @@ public static class SaltShopService
         for (int n = 0; n < picks; n++)
         {
             int total = 0;
-            foreach (ShopConfig.HatEntry hat in pool) total += hat.spawnWeight;
+            foreach (ShopConfig.HatEntry hat in pool) total += hat.rarity;
             int roll = rng.Next(total);
             int index = 0;
             for (; index < pool.Count - 1; index++)
             {
-                roll -= pool[index].spawnWeight;
+                roll -= pool[index].rarity;
                 if (roll < 0) break;
             }
 
@@ -233,7 +233,7 @@ public static class SaltShopService
                 category = chosen.category,
                 price = chosen.price,
                 iconResource = chosen.iconResource,
-                spawnWeight = chosen.spawnWeight
+                spawnWeight = chosen.rarity
             });
         }
 

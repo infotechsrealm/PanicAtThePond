@@ -673,6 +673,7 @@ public class SaltShopUI : MonoBehaviour
     private TextMeshProUGUI AddText(RectTransform rect, string value, float size, Color color, TextAlignmentOptions alignment)
     {
         TextMeshProUGUI text = rect.gameObject.AddComponent<TextMeshProUGUI>();
+        PanicAtThePond.UI.GameFonts.Apply(text); // the game font, not the TMP default (client, Dec 21)
         text.text = value;
         text.fontSize = size;
         text.color = color;

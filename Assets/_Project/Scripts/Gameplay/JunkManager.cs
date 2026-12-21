@@ -102,6 +102,7 @@ public class JunkManager : MonoBehaviourPunCallbacks
         {
             bubbles.SetActive(resting);
         }
+        if (resting) KeepBubblesBehind();
     }
 
     /// <summary>Where this junk rests: its bottom edge on the sand under it (pond map), else the
@@ -148,18 +149,33 @@ public class JunkManager : MonoBehaviourPunCallbacks
 
         bubbles = Instantiate(JunkSpawner.Instance.junkBubblePrefab, transform);
         bubbles.name = "Junk Bubbles";
+        // Client, Dec 21 (item 13): the bubbles come from underneath the junk and rise past it,
+        // drawn behind it, as if air were escaping from under the boot or tire.
         SpriteRenderer body = GetComponent<SpriteRenderer>();
-        float top = body != null ? body.bounds.max.y - transform.position.y : 0.2f;
-        bubbles.transform.position = transform.position + new Vector3(0.05f, top + 0.15f, 0f);
         Vector3 parentScale = transform.lossyScale;
         float s = 0.22f;
         bubbles.transform.localScale = new Vector3(s / Mathf.Max(0.01f, Mathf.Abs(parentScale.x)), s / Mathf.Max(0.01f, Mathf.Abs(parentScale.y)), 1f);
-        SpriteRenderer bubbleRenderer = bubbles.GetComponent<SpriteRenderer>();
+        bubbles.transform.position = transform.position + new Vector3(0.05f, 0f, 0.01f);
+        bubbleRenderer = bubbles.GetComponent<SpriteRenderer>();
         if (bubbleRenderer != null && body != null)
         {
-            bubbleRenderer.sortingLayerID = body.sortingLayerID;
-            bubbleRenderer.sortingOrder = body.sortingOrder;
+            // Start the column inside the junk's upper part so it rises out from behind it.
+            Bounds column = bubbleRenderer.bounds;
+            float startY = body.bounds.max.y - body.bounds.size.y * 0.35f;
+            bubbles.transform.position += new Vector3(0f, startY - column.min.y, 0f);
         }
+        KeepBubblesBehind();
+    }
+
+    private SpriteRenderer bubbleRenderer;
+
+    /// <summary>Bubbles always draw one step behind the junk, whatever order the junk has now.</summary>
+    private void KeepBubblesBehind()
+    {
+        SpriteRenderer body = GetComponent<SpriteRenderer>();
+        if (bubbleRenderer == null || body == null) return;
+        bubbleRenderer.sortingLayerID = body.sortingLayerID;
+        bubbleRenderer.sortingOrder = body.sortingOrder - 1;
     }
 
     public void CallFreezeObjectRPC()

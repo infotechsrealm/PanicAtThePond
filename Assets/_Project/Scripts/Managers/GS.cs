@@ -94,6 +94,12 @@ public class GS : MonoBehaviour
 
     /// <summary>The host left mid-match; the main menu tells the player why they are back.</summary>
     public bool hostLeftMessagePending;
+
+    /// <summary>What the main menu says when a player is sent back to it.</summary>
+    public string hostLeftMessage = "The host left the game.";
+
+    /// <summary>Set when the host closed the lobby: reload the main menu once this player has left.</summary>
+    public bool reloadMenuAfterLeaving;
     public System.Collections.Generic.List<string> tiebreakerPlayers = new System.Collections.Generic.List<string>();
 
     [Header("Achievement Tracking")]

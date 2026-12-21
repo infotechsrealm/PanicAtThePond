@@ -43,7 +43,8 @@ public class DashManager : MonoBehaviour
         if (GS.Instance.hostLeftMessagePending)
         {
             GS.Instance.hostLeftMessagePending = false;
-            StartCoroutine(ShowNotice("The host left the game."));
+            StartCoroutine(ShowNotice(GS.Instance.hostLeftMessage));
+            GS.Instance.hostLeftMessage = "The host left the game.";
         }
     }
 
@@ -74,7 +75,7 @@ public class DashManager : MonoBehaviour
         labelRect.anchorMax = Vector2.one;
         labelRect.offsetMin = labelRect.offsetMax = Vector2.zero;
         TMPro.TextMeshProUGUI text = label.AddComponent<TMPro.TextMeshProUGUI>();
-        if (CoinText is TMPro.TMP_Text coinTmp) text.font = coinTmp.font;
+        PanicAtThePond.UI.GameFonts.Apply(text);
         text.text = message;
         text.fontSize = 64f;
         text.alignment = TMPro.TextAlignmentOptions.Center;

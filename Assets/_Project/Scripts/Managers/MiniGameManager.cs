@@ -46,6 +46,11 @@ public class MiniGameManager : MonoBehaviourPunCallbacks
     /// </summary>
     public void StartMiniGame(float overrideSeconds)
     {
+        if (active)
+        {
+            return; // already running: a second start would restart the timer (seen as a double minigame)
+        }
+
         FishermanController.Instance.isCasting = HungerSystem.Instance.canDecrease =  FishController.Instance.canMove = false;
 
         active = true;
@@ -146,6 +151,7 @@ public class MiniGameManager : MonoBehaviourPunCallbacks
         if (GameManager.Instance.myFish != null)
         {
             GameManager.Instance.myFish.catchadeFish = false;
+            GameManager.Instance.myFish.OnFightEnded();
         }
         if(GS.Instance.isLan)
         {

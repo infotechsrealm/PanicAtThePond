@@ -163,6 +163,9 @@ namespace PanicAtThePond.Testing
             float.TryParse(ReadArg("-testjoinlate"), out joinLate);
             float.TryParse(ReadArg("-testlobbyafter"), out lobbyAfter);
             rejoinAs = ReadArg("-testrejoinas");
+            float.TryParse(ReadArg("-testdisband"), out disbandAfter);
+            expectDisband = ReadFlag("-testexpectdisband");
+            if (ReadFlag("-testsamename")) nickName = "Plumick";
         }
 
         // 1.20 fixes switches (all test-only):
@@ -171,6 +174,8 @@ namespace PanicAtThePond.Testing
         private bool expectHostLeave;   // -testexpecthostleave: expect to be sent to the main menu when the host leaves
         private string hookTest;        // -testhook snag|bite|boost: hook checks (host = fisherman, client = fish)
         private float joinLate;         // -testjoinlate N: client waits N s before joining (joins a running match)
+        private float disbandAfter;     // -testdisband N: host closes the lobby N s after the players are in
+        private bool expectDisband;     // -testexpectdisband: client expects the main menu + notice
         private string rejoinAs;        // -testrejoinas NICK: come back as a different player (a brand-new joiner)
         private float lobbyAfter;       // -testlobbyafter N: host sends everyone back to the lobby N s into the match
 
@@ -308,6 +313,16 @@ namespace PanicAtThePond.Testing
 
             ReportRoomMembers();
 
+            if (disbandAfter > 0f)
+            {
+                yield return new WaitForSeconds(disbandAfter);
+                Log("STEP", "host closes the lobby with the Back button");
+                HostLobby lobby = FindAnyObjectByType<HostLobby>();
+                if (lobby != null) lobby.Close(); else CoustomeRoomManager.Instance.CallLeaveRoom();
+                yield return Step("host left the room", () => !PhotonNetwork.InRoom);
+                yield break;
+            }
+
             // Broadcast the visibility mode the way the lobby dropdown does. Setting the GS flags on
             // the host alone is not enough: the fish-side cover is decided on each client from its
             // own flags, so without this every client would play the default mode.
@@ -333,6 +348,17 @@ namespace PanicAtThePond.Testing
             }
 
             yield return JoinRoomFromMenu(rooms, menu, true);
+            if (expectDisband)
+            {
+                yield return Step("sent to the main menu when the host closed the lobby",
+                    () => !PhotonNetwork.InRoom && SceneManager.GetActiveScene().name == "Dash" && GameObject.Find("Notice") != null);
+                string noticeText = GameObject.Find("Notice")?.GetComponentInChildren<TMPro.TMP_Text>()?.text;
+                bool lobbyOpen = FindAnyObjectByType<ClientLobby>() != null;
+                Log("MATCH", $"after the host closed the lobby: notice='{noticeText}' clientLobbyOpen={lobbyOpen}");
+                yield return new WaitForSeconds(0.5f);
+                yield return Shot("lobby-closed");
+                yield break;
+            }
             yield return PlayPhase();
         }
 
@@ -461,10 +487,22 @@ namespace PanicAtThePond.Testing
             if (lobbyAfter > 0f && role == "host")
             {
                 yield return new WaitForSeconds(lobbyAfter);
-                Log("STEP", "host sends everyone back to the lobby (as the winner screen's Lobby button does)");
-                MatchSession.OnMasterReturningToLobby();
-                PhotonNetwork.LoadLevel("Dash");
+                if (PhotonNetwork.IsMasterClient)
+                {
+                    Log("STEP", "host sends everyone back to the lobby (as the winner screen's Lobby button does)");
+                    MatchSession.OnMasterReturningToLobby();
+                    PhotonNetwork.LoadLevel("Dash");
+                }
+                else
+                {
+                    Log("STEP", "host (playing a fish, not master) presses Lobby in the in-game menu");
+                    GameManager.Instance.RequestReturnAllToLobby();
+                }
                 yield return Step("host back in the lobby", () => SceneManager.GetActiveScene().name == "Dash");
+                yield return new WaitForSeconds(3f);
+                Log("MATCH", $"back in the lobby: hostIsMaster={PhotonNetwork.IsMasterClient} inRoom={PhotonNetwork.InRoom} players={(PhotonNetwork.InRoom ? PhotonNetwork.CurrentRoom.PlayerCount : 0)}");
+                if (!PhotonNetwork.IsMasterClient) Fail("the host is not master back in the lobby (cannot press Start)");
+                yield return Shot("lobby-returned");
                 yield break;
             }
 
@@ -821,7 +859,7 @@ namespace PanicAtThePond.Testing
                 Hook hook = Hook.Instance;
                 Log("MATCH", $"hook landed at {hook.transform.position} tip={hook.TipWorld}");
 
-                if (hookTest == "bite")
+                if (hookTest == "bite" || hookTest == "escape")
                 {
                     // The escape minigame runs on the fish's side; the fisherman only sees the fight.
                     yield return new WaitForSeconds(8f);
@@ -862,7 +900,7 @@ namespace PanicAtThePond.Testing
                 yield return Step("hook in the water", () => Hook.Instance != null && Hook.Instance.IsOut);
                 yield return new WaitForSeconds(2.5f);
                 Hook hook = Hook.Instance;
-                if (hookTest == "bite")
+                if (hookTest == "bite" || hookTest == "escape")
                 {
                     // Mouth onto the hook's worm: the collider sits at the mouth, so move by its offset.
                     Transform worm = hook.wormParent.childCount > 0 ? hook.wormParent.GetChild(0) : hook.transform;
@@ -873,6 +911,26 @@ namespace PanicAtThePond.Testing
                     if (Mathf.Abs(MiniGameManager.Instance.TimeLimit - GS.Instance.scoreSystemSettings.GetFishTimerSeconds()) > 0.001f)
                         Fail("a normal bite did not use the normal escape timer");
                     yield return Shot("bite-fish");
+                    if (hookTest == "escape")
+                    {
+                        // Win the key minigame; the hook then reels up through the fish. It must not
+                        // snag the fish it just let go (client, Dec 21: "kept snagging me over and over").
+                        typeof(MiniGameManager).GetMethod("Success", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(MiniGameManager.Instance, null);
+                        Log("STEP", "fish escaped the minigame; watching the hook reel up past it");
+                        int restarts = 0;
+                        bool wasActive = false;
+                        float end = Time.realtimeSinceStartup + 5f;
+                        while (Time.realtimeSinceStartup < end)
+                        {
+                            bool active = MiniGameManager.Instance.active || me.catchadeFish;
+                            if (active && !wasActive) restarts++;
+                            wasActive = active;
+                            yield return null;
+                        }
+                        Log("MATCH", $"after escaping: fights started again {restarts} time(s)");
+                        if (restarts > 0) Fail("the fish was snagged again by the hook it had just escaped");
+                        else Log("OK", "no re-snag after escaping");
+                    }
                     yield break;
                 }
 

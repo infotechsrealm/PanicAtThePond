@@ -89,7 +89,7 @@ namespace PanicAtThePond.Shop
 
             Sprite selectedHat = CosmeticRuntimeApplier.GetSelectedFishermanHat();
             Sprite selectedHair = CosmeticRuntimeApplier.GetSelectedFishermanHair();
-            bool black = selectedHat == null && selectedHair != null
+            bool black = selectedHair != null
                 && selectedHair.name.ToLowerInvariant().Contains("black");
 
             if (hasShown && selectedHat == shownHat && black == shownBlack)

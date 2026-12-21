@@ -2164,3 +2164,36 @@ junk rolls/cap/settle/bubbles; worm spawn heights. Editor: Debug pages, shop (we
 1 s interval, reset, owned popup, tooltip, countdown), Worm Bank label, in-game menus, dressing room, hats.
 NOT TESTED: Steam avatars/names (test players share one Steam account and run without Steam), LAN, the
 fisherman-rejoin hand-back (needs the fisherman to drop mid-round).
+
+## 33. Client feedback Dec 21 (14 items) (2026-12-21)
+
+- **Snag vs eat** (`FishController`): a hook that is rising (`IsHookRising`, recorded per hook in `CheckSnagged`)
+  snags instead of feeding, even at the mouth. The hook a fish just fought (`foughtHook`) and a 2 s window after any
+  fight (`OnFightEnded`, called by `MiniGameManager.Success` and both `MashPhaseManager` exits) cannot snag or feed
+  again; `Snag()` and the HookWorm trigger ignore a fight in progress; `MiniGameManager.StartMiniGame` ignores a
+  second start. Fixes "minigame twice" and "snagged again after choosing to eat".
+- **Draw order:** trout body 1, bass body 4 (hat 6), children shifted with the body in `FishController.LateUpdate`;
+  carried junk keeps its order. Swim sound volume = SFX volume x 0.3 (same wav).
+- **Cosmetics:** fisherman hat and hair colour are independent (`CosmeticRuntimeApplier.IsHairColor`); black hair
+  stays under any hat in the shop preview and in game. `shop_config.json` hats: `rarity` 1-1000 + `rarityTitle`,
+  filled in and written back on load ("Common - Driftwood" ... "Legendary - Atlantis"); replaces `spawnWeight`.
+- **Lobby/menu flow:** host disband -> every client back to the main menu with "The host closed the lobby."
+  (`GS.hostLeftMessage`, `reloadMenuAfterLeaving`, `MatchSessionCallbacks.OnLeftRoom`). In-game Lobby button asks
+  "Are you sure you want to go back to the lobby?" (`ConfirmPopup`, a clone of the Quit popup); a host playing a fish
+  asks the master for the master role first (`RequestReturnAllToLobby` -> `ReturnAllToLobbyRPC`) and loads Dash
+  when it arrives, so he gets the host lobby. Settings shows the mode on top ("DEEP SEA FISHING - ROUND x / 5").
+- **Same Steam account:** a duplicate sid gets `#ActorNumber` (`MatchSession.SidSuffix`), a duplicate nickname
+  " 2", " 3" (`MatchSessionCallbacks.MakeMyIdentityUnique/MakeMyNameUnique`) -> one chest per player.
+- **UI:** Play-scene Fish/Fisherman controls copied from the Dash panels (73 rects); Debug Mode button no longer
+  overlaps Hints; every legacy Text and TMP text in Splash/Dash/Play/prefabs uses Bebas Neue (TMP via
+  SerializedObject `m_fontAsset`/`m_sharedMaterial`, or it does not persist); Debug page labels re-spaced for the
+  narrower font; `GameFonts` helper for runtime texts.
+- **Junk bubbles:** column starts in the junk's upper part and rises behind it (order body-1, kept every frame).
+- **Harness:** `-testdisband N`, `-testexpectdisband`, `-testsamename`; `-testlobbyafter` works for a host fish;
+  `-testhook escape` checks no fight restarts after an escape.
+
+TESTED (two built players, Photon): escape -> no re-snag (0 restarts); lobby disband -> client main menu + notice;
+host-as-fish Lobby -> host lobby with Debug Mode, client lobby on the other side; same name "Plumick" x2 ->
+"Plumick"/"Plumick 2", sids distinct, two chests on both sides. Editor: Debug pages 1-2, in-game controls,
+confirm popup, mode title, black hair + Chef Hat, bass over trout, junk bubbles. Release smoke: reaches Dash, no
+exceptions. NOT TESTED: real snag-at-mouth by hand (logic covered by the escape test only), LAN.
