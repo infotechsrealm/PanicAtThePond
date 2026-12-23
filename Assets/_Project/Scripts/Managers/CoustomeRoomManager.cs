@@ -337,6 +337,20 @@ public class CoustomeRoomManager : MonoBehaviourPunCallbacks
         PhotonNetwork.JoinRoom(selectedRoom.Name);
     }
 
+    /// <summary>Joins the lobby of an accepted Steam invite. An invited friend needs no password.</summary>
+    internal bool JoinInvitedRoom(string roomName)
+    {
+        GS.Instance.GeneratePreloder(DashManager.Instance.prefabPanret.transform);
+        createJoinManager.isCreating = false;
+        createJoinManager.isJoining = true;
+        createJoinManager.createAndJoinButtons.SetActive(true);
+        createJoinManager.createPanel.gameObject.SetActive(false);
+        createJoinManager.JoinPanel.gameObject.SetActive(true);
+        lobby = createJoinManager.clientLobby.gameObject;
+        MatchSession.PublishMySid();
+        return PhotonNetwork.JoinRoom(roomName);
+    }
+
     private void ShowPasswordPopup(RoomInfo room, string correctPassword)
     {
         Debug.Log("Room requires a password.");

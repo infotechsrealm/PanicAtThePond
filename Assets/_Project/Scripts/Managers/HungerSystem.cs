@@ -22,6 +22,12 @@ public class HungerSystem : MonoBehaviour
 
     public bool canDecrease;
 
+    /// <summary>Hunger (out of 100) restored by taking the bait off a hook: Debug Mode's "Hook Worm
+    /// Hunger", separate from the free-swimming worms.</summary>
+    public static float HookWormAmount => GS.Instance != null && GS.Instance.scoreSystemSettings != null
+        ? GS.Instance.scoreSystemSettings.GetHookWormHunger()
+        : ScoreSystemSettings.DefaultHookWormHunger;
+
     void Awake()
     {
         Instance = this;
@@ -54,18 +60,15 @@ public class HungerSystem : MonoBehaviour
     {
         if (!canDecrease) return;
 
-        if (GameManager.Instance != null)
+        // Nobody starves once the round is over (score, chest and winner screens).
+        if (GameManager.Instance != null && !GameManager.Instance.RoundOver)
         {
             currentHunger -= hungerDecreaseSpeed * Time.deltaTime;
             currentHunger = Mathf.Clamp(currentHunger, 0f, maxHunger);
 
             hungerBar.value = currentHunger;
-
-            if (currentHunger <= 0)
-            {
-                WormSpawner.Instance.StopSpawning();
-                JunkSpawner.Instance.StopSpawning();
-            }
+            // Spawning is not stopped here: when the host starved, that ended the worms for every
+            // fish still alive. The end of the round stops it (GameManager.ShowGameOver).
         }
     }
 

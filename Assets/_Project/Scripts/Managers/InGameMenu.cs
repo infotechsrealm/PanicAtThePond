@@ -51,9 +51,22 @@ public class InGameMenu : MonoBehaviourPunCallbacks
         preloder.SetActive(false);
     }
 
+    /// <summary>Leaves the match and its lobby and goes back to the main menu.</summary>
     public void QuitToMainMenu()
     {
-        PhotonNetwork.LeaveRoom();
+        Debug.Log("[Menu] Leaving the match for the main menu.");
+        if (GS.Instance.isLan)
+        {
+            if (Mirror.NetworkServer.active && Mirror.NetworkClient.isConnected) Mirror.NetworkManager.singleton.StopHost();
+            else if (Mirror.NetworkServer.active) Mirror.NetworkManager.singleton.StopServer();
+            else if (Mirror.NetworkClient.active) Mirror.NetworkManager.singleton.StopClient();
+        }
+        else if (PhotonNetwork.InRoom)
+        {
+            PhotonNetwork.LeaveRoom(); // OnLeftRoom loads the menu
+            return;
+        }
+        SceneManager.LoadScene("Dash");
     }
 
     public override void OnLeftRoom()

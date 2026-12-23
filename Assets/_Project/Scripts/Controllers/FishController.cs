@@ -17,10 +17,8 @@ namespace PanicAtThePond.Controllers
 public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCallback
 {
     public static FishController Instance;  
-    private const string StarvationGameOverMessage = "All of You Starved!";
     private const string FishermanWinGameOverMessage = "Fisherman Win!";
 
-    [SerializeField] private PhotonTransformViewClassic photonTransformViewClassic;
 
     public FishController_Mirror fishController_Mirror;
 
@@ -316,25 +314,45 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
             StartCoroutine(FloatToSurface());
         }
 
-        if (carriedJunk != null)
+    }
+
+    private bool IsMine => GS.Instance != null && (GS.Instance.isLan
+        ? mirrorIdentity != null && mirrorIdentity.isLocalPlayer
+        : photonView.IsMine);
+
+    private void Update()
+    {
+        // Read in Update: a key press can fall between two physics steps and be missed there.
+        // Not during a fight - Space is the battle key then - and not in the pause menu.
+        if (carriedJunk == null || isFisherMan || isDead || !canMove || !IsMine || FightInProgress)
         {
-            if (Input.GetKeyDown(KeyCode.Q))
-            {
-                Debug.Log("Fish is leve the junk");
-                if (GS.Instance.isLan)
-                {
-                    fishController_Mirror.TryLeaveJunk(carriedJunk.GetComponent<NetworkIdentity>());
-                    carriedJunk = null;
-                }
-                else
-                {
-                    int junkId = carriedJunk.GetComponent<PhotonView>().ViewID;
-                    photonView.RPC(nameof(LeaveJunk), RpcTarget.AllBuffered, junkId);
-                    PhotonNetwork.SendAllOutgoingCommands();
-                    carriedJunk = null;
-                }
-            }
+            return;
         }
+
+        if (Input.GetKeyDown(KeyCode.Space) || Input.GetKeyDown(KeyCode.Q))
+        {
+            DropCarriedJunk();
+        }
+    }
+
+    /// <summary>Lets go of the trash in this fish's mouth; it sinks back to the bottom.</summary>
+    public void DropCarriedJunk()
+    {
+        if (carriedJunk == null)
+        {
+            return;
+        }
+
+        if (GS.Instance.isLan)
+        {
+            fishController_Mirror.TryLeaveJunk(carriedJunk.GetComponent<NetworkIdentity>());
+        }
+        else
+        {
+            photonView.RPC(nameof(LeaveJunk), RpcTarget.AllBuffered, carriedJunk.GetComponent<PhotonView>().ViewID);
+            PhotonNetwork.SendAllOutgoingCommands();
+        }
+        carriedJunk = null;
     }
 
     // ---------- snagging (1.20 fixes, item 13) ----------
@@ -378,6 +396,62 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
         return best;
     }
 
+    /// <summary>The hook this fish is fighting on (or the last one).</summary>
+    private Hook FightHook => foughtHook != null ? foughtHook : Hook.Instance;
+
+    /// <summary>True once this fish was caught and hung on the hook.</summary>
+    private bool onHook;
+
+    /// <summary>
+    /// Ends a fight that cannot go on (the hook is gone, or another fish has it) and lets this fish
+    /// swim again. Nobody wins or loses anything.
+    /// </summary>
+    public void ReleaseFromHook(string reason)
+    {
+        if (isDead || onHook)
+        {
+            return;
+        }
+
+        Debug.Log($"[Hook] Fish released: {reason}.");
+        catchadeFish = false;
+        canMove = true;
+        animator.SetBool("isFight", false);
+        if (MiniGameManager.Instance != null) MiniGameManager.Instance.Cancel();
+        if (MashPhaseManager.Instance != null) MashPhaseManager.Instance.Cancel();
+        if (HungerSystem.Instance != null) HungerSystem.Instance.canDecrease = true;
+        OnFightEnded();
+    }
+
+    /// <summary>
+    /// A hook was removed. Only a fish that was actually caught and hung on it goes with it. A fish
+    /// that is still fighting used to be removed here too: a trout snagged near the surface
+    /// disappeared together with the hook (client, 1.21).
+    /// </summary>
+    public void OnHookGone(Hook hook)
+    {
+        if (!catchadeFish || !ReferenceEquals(hook, foughtHook))
+        {
+            return;
+        }
+
+        if (onHook)
+        {
+            DestroyCatchFish();
+        }
+        else
+        {
+            ReleaseFromHook("the hook left the water");
+        }
+    }
+
+    /// <summary>Reel the hook in after the fight. Safe when the hook is already gone.</summary>
+    public void SendHookBack()
+    {
+        Hook hook = FightHook;
+        if (hook != null) hook.CallRpcToReturnRod();
+    }
+
     /// <summary>Called when a fight ends (escaped or not): no new snag for a moment.</summary>
     public void OnFightEnded()
     {
@@ -412,7 +486,7 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
 
         foreach (Hook hook in snagHooks)
         {
-            if (hook == null || !hook.IsOut || hook.HasFish)
+            if (hook == null || !hook.IsOut || hook.HasFish || hook.InFight)
             {
                 if (hook != null) lastHookTips.Remove(hook);
                 continue;
@@ -492,7 +566,7 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
         }
         else
         {
-            hook.photonView.RPC(nameof(Hook.SnagStopRPC), RpcTarget.MasterClient, hook.TipWorld);
+            hook.photonView.RPC(nameof(Hook.BeginFightRPC), RpcTarget.All, PhotonNetwork.LocalPlayer.ActorNumber, true, hook.TipWorld);
             PhotonNetwork.SendAllOutgoingCommands();
         }
 
@@ -614,7 +688,7 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
 
         if (carriedJunk != null)
         {
-            int viewId = carriedJunk.GetComponent<PhotonView>().ViewID;
+            int viewId = GS.Instance.isLan ? 0 : carriedJunk.GetComponent<PhotonView>().ViewID;
             if (GS.Instance.isLan)
             {
                 fishController_Mirror.TryLeaveJunk(carriedJunk.GetComponent<NetworkIdentity>());
@@ -622,7 +696,7 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
             }
             else
             {
-                photonView.RPC(nameof(LeaveJunk), RpcTarget.OthersBuffered, viewId);
+                photonView.RPC(nameof(LeaveJunk), RpcTarget.AllBuffered, viewId);
             }
         }
 
@@ -646,9 +720,15 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
 
         if (GameManager.Instance != null && GameManager.Instance.gameOverText != null)
         {
-            string gameOverMessage = IsFishermanRoundActive()
-                ? FishermanWinGameOverMessage
-                : StarvationGameOverMessage;
+            if (!IsFishermanRoundActive())
+            {
+                // Golden fish scene: one starved fish does not end the round, the others play on.
+                // Only when every fish has starved is it "All of You Starved!" (client, 1.21).
+                GameManager.Instance.ReportStarvedInGoldenRound();
+                yield break;
+            }
+
+            string gameOverMessage = FishermanWinGameOverMessage;
 
             if (gameOverMessage == FishermanWinGameOverMessage)
             {
@@ -715,8 +795,11 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
     [PunRPC]
     public void LeaveJunk(int junkId)
     {
-        GameObject junk = PhotonView.Find(junkId).gameObject;
-        junk.GetComponent<JunkManager>().LeaveByFish();
+        carriedJunk = null;
+        PhotonView junkView = PhotonView.Find(junkId);
+        if (junkView == null) return;
+        GameManager.Instance?.ReleasePickup(junkId);
+        junkView.GetComponent<JunkManager>().LeaveByFish();
     }
 
     void OnTriggerEnter2D(Collider2D other)
@@ -742,12 +825,16 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
                 Hook rising = bitHook != null && IsHookRising(bitHook) ? bitHook : RisingHookNear(other.transform.position, 1.2f);
                 if (rising != null)
                 {
-                    if (rising != foughtHook && Time.time >= snagImmuneUntil) Snag(rising);
+                    if (rising != foughtHook && !rising.InFight && Time.time >= snagImmuneUntil) Snag(rising);
                     return;
                 }
                 if (bitHook != null && (bitHook == foughtHook || Time.time < snagImmuneUntil))
                 {
                     return; // the hook we just escaped from
+                }
+                if (bitHook != null && bitHook.InFight)
+                {
+                    return; // another fish is fighting on this hook
                 }
                 foughtHook = bitHook;
 
@@ -774,6 +861,12 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
                         DropJunkToHook();
                         return;
                     }
+
+                    if (bitHook != null)
+                    {
+                        bitHook.photonView.RPC(nameof(Hook.BeginFightRPC), RpcTarget.All, PhotonNetwork.LocalPlayer.ActorNumber, false, Vector3.zero);
+                        PhotonNetwork.SendAllOutgoingCommands();
+                    }
                 }
 
                
@@ -790,6 +883,14 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
                 }
                 MiniGameManager.Instance.StartMiniGame();
 
+            }
+
+            if (!GS.Instance.isLan)
+            {
+                // Online, the master decides who gets a golden fish, a worm or a piece of trash, so
+                // every player sees the same result (client, 1.21).
+                TryClaim(other);
+                return;
             }
 
             if (other.gameObject.name.Contains(SceneObjectNames.GoldenFish)
@@ -809,77 +910,14 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
 
             if (other.gameObject.name.Contains(SceneObjectNames.GoldenFish))
             {
-                if (photonView.IsMine || mirrorIdentity.isLocalPlayer)
-                {
-                    GameManager.Instance.UnlockAchievement("WHAT_A_SNACK");
-
-                    int goldenFishBonusPoints = GS.Instance != null && GS.Instance.scoreSystemSettings != null
-                        ? GS.Instance.scoreSystemSettings.GetGoldenFishBonusPoints()
-                        : 0;
-                    if (goldenFishBonusPoints > 0)
-                    {
-                        string myName = "Player";
-                        if (GS.Instance != null && GS.Instance.isLan) myName = GS.Instance.nickName;
-                        else if (PhotonNetwork.InRoom) myName = PhotonNetwork.LocalPlayer.NickName;
-                        GameManager.Instance.AddPlayerScore(myName, goldenFishBonusPoints);
-                    }
-                }
-                
-                animator.SetTrigger("isEat");
-                GameManager.Instance.isFisherMan = true;
-                PlaySFX(fishEatWarmSound);
-                GameManager.Instance.goldWormEatByFish = true;
-                GS.Instance.SetSFXVolume(audioSource);
-                AudioManager.PlaySource(audioSource);
-                other.gameObject.transform.localScale = Vector3.zero;
-                other.gameObject.GetComponent<PolygonCollider2D>().enabled = false;
-                StartCoroutine(GenerateFisherMan(other.gameObject));
+                EatGoldenFish(other.gameObject);
             }
             
-            if (other.CompareTag("Worm"))
+            // A fish with trash in its mouth cannot eat a free-swimming worm.
+            if (other.CompareTag("Worm") && carriedJunk == null)
             {
-                PlaySFX(fishEatWarmSound);
-                animator.SetTrigger("isEat");
-                CollectCoin();
-                
-                if (photonView.IsMine || mirrorIdentity.isLocalPlayer)
-                {
-                    string myName = "Player";
-                    if (GS.Instance != null && GS.Instance.isLan) myName = GS.Instance.nickName;
-                    else if (PhotonNetwork.InRoom) myName = PhotonNetwork.LocalPlayer.NickName;
-                    int wormPoints = GS.Instance != null && GS.Instance.scoreSystemSettings != null
-                        ? GS.Instance.scoreSystemSettings.GetFishEatWormPoints()
-                        : 1;
-                    GameManager.Instance.AddPlayerScore(myName, wormPoints);
-                    
-                    if (!GS.Instance.wormsEatenThisRound.ContainsKey(myName)) GS.Instance.wormsEatenThisRound[myName] = 0;
-                    GS.Instance.wormsEatenThisRound[myName]++;
-                    if (GS.Instance.wormsEatenThisRound[myName] >= 30) GameManager.Instance.UnlockAchievement("GULPER");
-                }
-
-                float hungerWormRateAmount = GS.Instance != null && GS.Instance.scoreSystemSettings != null
-                    ? GS.Instance.scoreSystemSettings.GetHungerWormRateAmount()
-                    : 15f;
-
-                if (GS.Instance.isLan)
-                {
-                    fishController_Mirror.Destroy_Mirror(other.gameObject);
-                    HungerSystem.Instance.AddHunger(hungerWormRateAmount);
-                }
-                else
-                {
-                    if (PhotonNetwork.IsMasterClient)
-                    {
-                        DestroyWormRPC(other.GetComponent<PhotonView>().ViewID);
-                        HungerSystem.Instance.AddHunger(hungerWormRateAmount);
-                    }
-                    else
-                    {
-                        photonView.RPC(nameof(DestroyWormRPC), RpcTarget.MasterClient, other.GetComponent<PhotonView>().ViewID);
-                        PhotonNetwork.SendAllOutgoingCommands();
-                        HungerSystem.Instance.AddHunger(hungerWormRateAmount);
-                    }
-                }
+                fishController_Mirror.Destroy_Mirror(other.gameObject);
+                EatWorm();
             }
 
             if (other.CompareTag("Junk") && carriedJunk == null && !catchadeFish)
@@ -890,32 +928,126 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
                 JunkManager junk = other.GetComponent<JunkManager>();
                 carriedJunk = junk.gameObject;
 
-                if (GS.Instance.isLan)
-                {
-                    Debug.Log("is master Client = " + GS.Instance.IsMirrorMasterClient);
-                    junk.CallFreezeObjectRPC();
-                    fishController_Mirror.TryPickupJunk(carriedJunk.GetComponent<NetworkIdentity>());
-                }
-                else
-                {
-                    carriedJunk.transform.SetParent(junkHolder);
-                    carriedJunk.transform.localPosition = Vector3.zero;
-                    carriedJunk.GetComponent<PolygonCollider2D>().enabled = false;
-
-                    junk.CallFreezeObjectRPC();
-                    int viewId = other.GetComponent<PhotonView>().ViewID;
-                    photonView.RPC(nameof(SetJunkInFish), RpcTarget.OthersBuffered, viewId);
-                    PhotonNetwork.SendAllOutgoingCommands();
-                }
+                Debug.Log("is master Client = " + GS.Instance.IsMirrorMasterClient);
+                junk.CallFreezeObjectRPC();
+                fishController_Mirror.TryPickupJunk(carriedJunk.GetComponent<NetworkIdentity>());
             }
         }
     }
 
-
-    [PunRPC]
-    void SetJunkInFish(int viewId)
+    /// <summary>A worm this fish is already touching when it drops its trash can be eaten at once.</summary>
+    private void OnTriggerStay2D(Collider2D other)
     {
-        carriedJunk = PhotonView.Find(viewId).gameObject;
+        if (GS.Instance == null || GS.Instance.isLan || !photonView.IsMine || !other.CompareTag("Worm"))
+        {
+            return;
+        }
+        TryClaim(other);
+    }
+
+    // ---------- pickups, decided by the master (client, 1.21) ----------
+
+    /// <summary>Things this fish has asked the master for, and until when it waits for the answer.</summary>
+    private readonly System.Collections.Generic.Dictionary<int, float> pendingClaims = new System.Collections.Generic.Dictionary<int, float>();
+    private const float ClaimTimeout = 1.5f;
+
+    private void TryClaim(Collider2D other)
+    {
+        GameManager gm = GameManager.Instance;
+        if (gm == null || isDead || isFisherMan || gm.isFisherMan || onHook)
+        {
+            return;
+        }
+
+        bool golden = other.gameObject.name.Contains(SceneObjectNames.GoldenFish);
+        bool worm = other.CompareTag("Worm") && carriedJunk == null;
+        bool junk = other.CompareTag("Junk") && carriedJunk == null && !catchadeFish;
+        if (!golden && !worm && !junk)
+        {
+            return;
+        }
+
+        PhotonView view = other.GetComponentInParent<PhotonView>();
+        if (view == null || (pendingClaims.TryGetValue(view.ViewID, out float until) && Time.time < until))
+        {
+            return;
+        }
+
+        pendingClaims[view.ViewID] = Time.time + ClaimTimeout;
+        if (!worm || !catchadeFish) animator.SetTrigger("isEat");
+        gm.ClaimPickup(golden ? GameManager.PickupKind.GoldenFish : worm ? GameManager.PickupKind.Worm : GameManager.PickupKind.Junk,
+            view.ViewID, photonView.ViewID);
+    }
+
+    /// <summary>The master gave this fish the worm.</summary>
+    public void EatWorm()
+    {
+        PlaySFX(fishEatWarmSound);
+        if (GS.Instance.isLan) animator.SetTrigger("isEat");
+        CollectCoin();
+
+        string myName = MyName();
+        int wormPoints = GS.Instance.scoreSystemSettings != null ? GS.Instance.scoreSystemSettings.GetFishEatWormPoints() : 1;
+        GameManager.Instance.AddPlayerScore(myName, wormPoints);
+
+        if (!GS.Instance.wormsEatenThisRound.ContainsKey(myName)) GS.Instance.wormsEatenThisRound[myName] = 0;
+        GS.Instance.wormsEatenThisRound[myName]++;
+        if (GS.Instance.wormsEatenThisRound[myName] >= 30) GameManager.Instance.UnlockAchievement("GULPER");
+
+        HungerSystem.Instance.AddHunger(GS.Instance.scoreSystemSettings != null
+            ? GS.Instance.scoreSystemSettings.GetHungerWormRateAmount()
+            : ScoreSystemSettings.DefaultHungerWormRateAmount);
+    }
+
+    /// <summary>The master gave this fish the golden fish: it becomes the fisherman.</summary>
+    public void EatGoldenFish(GameObject golden)
+    {
+        GameManager.Instance.UnlockAchievement("WHAT_A_SNACK");
+        int bonus = GS.Instance.scoreSystemSettings != null ? GS.Instance.scoreSystemSettings.GetGoldenFishBonusPoints() : 0;
+        if (bonus > 0)
+        {
+            GameManager.Instance.AddPlayerScore(MyName(), bonus);
+        }
+
+        animator.SetTrigger("isEat");
+        GameManager.Instance.isFisherMan = true;
+        PlaySFX(fishEatWarmSound);
+        GameManager.Instance.goldWormEatByFish = true;
+        HideGoldenFish(golden);
+        StartCoroutine(GenerateFisherMan(golden));
+    }
+
+    /// <summary>Tiebreaker: this fish got the golden fish first and wins the match.</summary>
+    public void WinTiebreaker()
+    {
+        animator.SetTrigger("isEat");
+        PlaySFX(fishEatWarmSound);
+        canMove = false;
+        rb.linearVelocity = Vector2.zero;
+    }
+
+    public static void HideGoldenFish(GameObject golden)
+    {
+        if (golden == null) return;
+        golden.transform.localScale = Vector3.zero;
+        Collider2D hitbox = golden.GetComponent<Collider2D>();
+        if (hitbox != null) hitbox.enabled = false;
+        foreach (Renderer r in golden.GetComponentsInChildren<Renderer>()) r.enabled = false;
+    }
+
+    private static string MyName()
+    {
+        if (GS.Instance != null && GS.Instance.isLan) return GS.Instance.nickName;
+        return PhotonNetwork.InRoom ? PhotonNetwork.LocalPlayer.NickName : "Player";
+    }
+
+    /// <summary>The master gave this fish the piece of trash (runs on every client).</summary>
+    [PunRPC]
+    public void SetJunkInFish(int viewId)
+    {
+        PhotonView junkView = PhotonView.Find(viewId);
+        if (junkView == null) return;
+        carriedJunk = junkView.gameObject;
         carriedJunk.GetComponent<PolygonCollider2D>().enabled = false;
         carriedJunk.transform.SetParent(junkHolder);
         carriedJunk.transform.localPosition = Vector3.zero;
@@ -938,7 +1070,7 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
             if (PhotonNetwork.IsMasterClient)
             {
                 WormSpawner.Instance.DestroyAllWorms();
-                PhotonNetwork.Destroy(other.gameObject);
+                if (other != null) PhotonNetwork.Destroy(other.gameObject);
                 photonView.RPC(nameof(ResetFishHungerForRoleTransitionRPC), RpcTarget.All);
                 GameManager.Instance.LoadSpawnFisherman();
                 PhotonNetwork.Destroy(gameObject);
@@ -946,7 +1078,7 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
             else
             {
                 photonView.RPC(nameof(LoadDestroyAllWormsRPC), RpcTarget.MasterClient);
-                photonView.RPC(nameof(DestroyWormRPC), RpcTarget.MasterClient, other.GetComponent<PhotonView>().ViewID);
+                if (other != null) photonView.RPC(nameof(DestroyWormRPC), RpcTarget.MasterClient, other.GetComponent<PhotonView>().ViewID);
                 photonView.RPC(nameof(ResetFishHungerForRoleTransitionRPC), RpcTarget.All);
                 GameManager.Instance.LoadGetIdAndChangeHost();
                 PhotonNetwork.Destroy(gameObject);
@@ -967,7 +1099,7 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
     public void SetFishAsFishermanRPC(int viewID, bool result)
     {
         PhotonView pv = PhotonView.Find(viewID);
-        pv.gameObject.GetComponent<PolygonCollider2D>().enabled = result;
+        if (pv != null) pv.gameObject.GetComponent<PolygonCollider2D>().enabled = result;
     }
 
     [PunRPC]
@@ -988,17 +1120,16 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
 
     void DropJunkToHook()
     {
-        Hook hook = Hook.Instance;
+        Hook hook = FightHook;
 
         if (hook != null)
         {
-            HungerSystem.Instance.AddHunger(75f);
+            HungerSystem.Instance.AddHunger(HungerSystem.HookWormAmount);
             int viewId = hook.GetComponent<PhotonView>().ViewID;
             photonView.RPC(nameof(SetJunkInHook), RpcTarget.All, viewId);
             PhotonNetwork.SendAllOutgoingCommands();
-
+            hook.CallRpcToReturnRod();
         }
-        hook.CallRpcToReturnRod();
     }
 
     void DropJunkToHook_mirror()
@@ -1007,7 +1138,7 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
 
         if (hook != null)
         {
-            HungerSystem.Instance.AddHunger(75f);
+            HungerSystem.Instance.AddHunger(HungerSystem.HookWormAmount);
 
             fishController_Mirror.SetJunkInHook_Mirror(carriedJunk.GetComponent<NetworkIdentity>(), hook.GetComponent<NetworkIdentity>());
         }
@@ -1017,7 +1148,9 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
     void SetJunkInHook(int viewId)
     {
        
-        Hook hook = PhotonView.Find(viewId).GetComponent<Hook>();
+        PhotonView hookView = PhotonView.Find(viewId);
+        if (hookView == null || carriedJunk == null) return;
+        Hook hook = hookView.GetComponent<Hook>();
       /*  Vector2 pos = new Vector2(hook.rodTip.position.x, 0.6f);
         bubbleanim = Instantiate(bubble_Junk);
         bubbleanim.transform.position = pos;
@@ -1040,8 +1173,14 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
         }
         else
         {
+            Hook hook = FightHook;
+            if (hook == null)
+            {
+                ReleaseFromHook("no hook to be caught on");
+                return;
+            }
             int fishViewID = GameManager.Instance.myFish.GetComponent<PhotonView>().ViewID;
-            int hookViewID = Hook.Instance.GetComponent<PhotonView>().ViewID;
+            int hookViewID = hook.GetComponent<PhotonView>().ViewID;
             photonView.RPC(nameof(PutFishInHookRPC), RpcTarget.All, fishViewID, hookViewID);
             PhotonNetwork.SendAllOutgoingCommands();
         }
@@ -1068,9 +1207,15 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
     public void PutFishInHookRPC(int fishId, int hookId)
     {
         //Do not Change Linr.
-        GameObject fish = PhotonView.Find(fishId).gameObject;
-        fish.GetComponent<PhotonTransformViewClassic>().enabled = false;
-        Hook hook = PhotonView.Find(hookId).GetComponent<Hook>();
+        PhotonView fishView = PhotonView.Find(fishId);
+        PhotonView hookView = PhotonView.Find(hookId);
+        if (fishView == null || hookView == null) return;
+        GameObject fish = fishView.gameObject;
+        NetworkMotion motion = fish.GetComponent<NetworkMotion>();
+        if (motion != null) motion.enabled = false; // it hangs on the hook now
+        FishController caught = fish.GetComponent<FishController>();
+        if (caught != null) caught.onHook = true;
+        Hook hook = hookView.GetComponent<Hook>();
         Transform fishParent = hook.wormParent;
         fish.transform.GetComponent<PolygonCollider2D>().enabled = false;
         fish.transform.SetParent(fishParent);

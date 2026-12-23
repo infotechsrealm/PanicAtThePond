@@ -603,6 +603,16 @@ public class LocalPlayManager : MonoBehaviour
         return SteamUserStats.GetAchievement(achievementId, out bool achieved) && achieved;
     }
 
+    /// <summary>Back to the starting fish (Reset Player Progress).</summary>
+    public static void ForgetSelectedFish()
+    {
+        hasRuntimeSelectedFish = false;
+        runtimeSelectedFishIndex = 0;
+        PlayerPrefs.DeleteKey(SelectedFishPrefKey);
+        PlayerPrefs.DeleteKey(SelectedFishPrefabPrefKey);
+        PlayerPrefs.Save();
+    }
+
     public static string GetSelectedFishPrefabName()
     {
         return GetFishPrefabNameForSelection(GetSelectedFishIndex());

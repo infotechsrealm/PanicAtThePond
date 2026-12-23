@@ -367,11 +367,17 @@ public class FishermanController : MonoBehaviourPunCallbacks, IPunInstantiateMag
                 return;
         }
 
+        if (roundOver)
+        {
+            return; // caught them all or out of worms: no more casting
+        }
+
         if (isCanMove)
         {
             FisherManMovement();
 
-            if (!isMoving)
+            // The rod in his hands cannot change while a line is being cast or is in the water.
+            if (!isMoving && !isCasting && !LineOut)
                 HandleRodSelection();
         }
 
@@ -379,6 +385,15 @@ public class FishermanController : MonoBehaviourPunCallbacks, IPunInstantiateMag
     }
 
 
+
+    private bool roundOver;
+
+    /// <summary>From the moment X/V is let go until the hook exists. The hook only appears after the
+    /// casting animation, and in that gap X and V could start more casts: several lines at once.</summary>
+    private bool castInProgress;
+
+    /// <summary>One line at a time: true while a cast is on its way or a hook is out.</summary>
+    public bool LineOut => castInProgress || leftHook != null || rightHook != null;
 
     void FisherManMovement()
     {
@@ -570,7 +585,7 @@ public class FishermanController : MonoBehaviourPunCallbacks, IPunInstantiateMag
     void FisherManCastingFish()
     {
         // CAST START
-        if (!isCasting && Keyboard.current.xKey.isPressed && Keyboard.current.vKey.isPressed)
+        if (!isCasting && !LineOut && isCanMove && Keyboard.current.xKey.isPressed && Keyboard.current.vKey.isPressed)
         {
             Debug.Log("FisherManCastingFish");
 
@@ -624,6 +639,11 @@ public class FishermanController : MonoBehaviourPunCallbacks, IPunInstantiateMag
 
     public void LoadReleaseCast()
     {
+        if (LineOut)
+        {
+            return;
+        }
+        castInProgress = true;
         StartCoroutine(ReleaseCast());
     }
 
@@ -746,6 +766,7 @@ public class FishermanController : MonoBehaviourPunCallbacks, IPunInstantiateMag
         {
             Debug.Log("Hook is null");
         }
+        castInProgress = false;
 
     }
 
@@ -811,6 +832,7 @@ public class FishermanController : MonoBehaviourPunCallbacks, IPunInstantiateMag
                 }
             }
             WormSpawner.Instance.canSpawn = isCanMove = false;
+            roundOver = true;
 
             // Optional: stop all fishing actions
             leftHook = null;
@@ -821,8 +843,11 @@ public class FishermanController : MonoBehaviourPunCallbacks, IPunInstantiateMag
 
 
         //When Worm is over fisher man is loss and fishes are wins
-        if (worms <= 0)
+        // His last worm still counts while it is in the water: a player leaving (or starving) during that
+        // cast must not end the round under a fish that is fighting on the hook.
+        if (worms <= 0 && !LineOut)
         {
+            roundOver = true;
             if (GameManager.Instance != null && GameManager.Instance.gameOverText != null)
             {
                 OnCryingAnimation(true);

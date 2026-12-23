@@ -1,26 +1,22 @@
 using ExitGames.Client.Photon;
 using Photon.Pun;
-using Photon.Realtime;
 using UnityEngine;
 
-/// <summary>
-/// Photon side of the server-authoritative Sal-T shop.
-/// The master client resolves the rotation from shop_config.json and publishes it as a room
-/// property; every client (including late joiners) reads that property and displays it verbatim.
-/// Installs itself at startup so no scene wiring is needed.
-/// </summary>
 using PanicAtThePond.Managers;
-using PanicAtThePond.Controllers;
-using PanicAtThePond.Gameplay;
-using PanicAtThePond.UI;
-using PanicAtThePond.Data;
-using PanicAtThePond.Utilities;
 
 namespace PanicAtThePond.Shop
 {
+/// <summary>
+/// Rolls the shop over when its window ends, and shares the host's Debug Mode rotation clock with
+/// the room. The hats are not shared: each player has their own (client, 1.21).
+/// Installs itself at startup so no scene wiring is needed.
+/// </summary>
 public class SaltShopPhotonSync : MonoBehaviourPunCallbacks
 {
+    private const string ClockKey = "shopClock";
+
     private static SaltShopPhotonSync instance;
+    private float nextExpiryCheck;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Install()
@@ -35,8 +31,6 @@ public class SaltShopPhotonSync : MonoBehaviourPunCallbacks
         instance = go.AddComponent<SaltShopPhotonSync>();
     }
 
-    private float nextExpiryCheck;
-
     public override void OnEnable()
     {
         base.OnEnable();
@@ -49,22 +43,6 @@ public class SaltShopPhotonSync : MonoBehaviourPunCallbacks
         SaltShopService.OnRotationSettingsChanged -= OnRotationSettingsChanged;
     }
 
-    private void OnRotationSettingsChanged()
-    {
-        if (PhotonNetwork.InRoom && PhotonNetwork.IsMasterClient)
-        {
-            PublishShopState();
-        }
-        else
-        {
-            SaltShopClientState.InvalidateLocal();
-        }
-    }
-
-    /// <summary>
-    /// Rolls the shop over when its window ends (with Debug Mode's 1-second interval that is
-    /// every second): the room's master republishes; offline the local copy is recomputed.
-    /// </summary>
     private void Update()
     {
         if (Time.unscaledTime < nextExpiryCheck)
@@ -73,90 +51,54 @@ public class SaltShopPhotonSync : MonoBehaviourPunCallbacks
         }
         nextExpiryCheck = Time.unscaledTime + 0.25f;
 
-        if (!SaltShopClientState.IsExpired(System.DateTime.UtcNow))
+        if (SaltShopClientState.IsExpired(System.DateTime.UtcNow))
         {
-            return;
+            SaltShopClientState.Invalidate();
         }
+    }
 
-        if (PhotonNetwork.InRoom)
+    private static bool IAmHost => PhotonNetwork.InRoom
+        && (string.IsNullOrEmpty(MatchSession.HostSid) ? PhotonNetwork.IsMasterClient : MatchSession.IsHost(PhotonNetwork.LocalPlayer));
+
+    private void OnRotationSettingsChanged()
+    {
+        if (IAmHost)
         {
-            if (PhotonNetwork.IsMasterClient)
-            {
-                PublishShopState();
-            }
+            MatchSession.Set(new Hashtable { [ClockKey] = SaltShopService.LocalClock });
         }
-        else
-        {
-            SaltShopClientState.InvalidateLocal();
-        }
+        SaltShopClientState.Invalidate();
     }
 
     public override void OnJoinedRoom()
     {
-        if (PhotonNetwork.IsMasterClient)
+        if (IAmHost)
         {
-            PublishShopState();
+            MatchSession.Set(new Hashtable { [ClockKey] = SaltShopService.LocalClock });
         }
         else
         {
-            ApplyRoomShopState();
+            FollowRoomClock();
         }
     }
 
-    public override void OnMasterClientSwitched(Player newMasterClient)
+    public override void OnRoomPropertiesUpdate(Hashtable changed)
     {
-        // If the authority left, the new master re-publishes so the room always has a valid state.
-        if (PhotonNetwork.LocalPlayer != null && newMasterClient != null &&
-            PhotonNetwork.LocalPlayer.ActorNumber == newMasterClient.ActorNumber)
+        if (changed != null && changed.ContainsKey(ClockKey) && !IAmHost)
         {
-            PublishShopState();
-        }
-    }
-
-    public override void OnRoomPropertiesUpdate(Hashtable propertiesThatChanged)
-    {
-        if (propertiesThatChanged != null && propertiesThatChanged.ContainsKey(SaltShopClientState.PhotonRoomPropertyKey))
-        {
-            ApplyRoomShopState();
+            FollowRoomClock();
         }
     }
 
     public override void OnLeftRoom()
     {
-        SaltShopClientState.ClearServerState();
+        SaltShopService.SetRoomClock(null);
+        SaltShopClientState.Invalidate();
     }
 
-    private static void PublishShopState()
+    private static void FollowRoomClock()
     {
-        SaltShopState state = SaltShopService.ResolveCurrentShop();
-        if (state == null)
-        {
-            Debug.LogError("[SaltShopPhotonSync] Could not resolve shop state from shop_config.json.");
-            return;
-        }
-
-        string json = state.ToJson();
-        PhotonNetwork.CurrentRoom.SetCustomProperties(new Hashtable
-        {
-            { SaltShopClientState.PhotonRoomPropertyKey, json }
-        });
-
-        // The master is also a client of this state — apply locally right away.
-        SaltShopClientState.ApplyServerState(json);
-    }
-
-    private static void ApplyRoomShopState()
-    {
-        if (PhotonNetwork.CurrentRoom == null)
-        {
-            return;
-        }
-
-        if (PhotonNetwork.CurrentRoom.CustomProperties.TryGetValue(SaltShopClientState.PhotonRoomPropertyKey, out object value) &&
-            value is string json)
-        {
-            SaltShopClientState.ApplyServerState(json);
-        }
+        SaltShopService.SetRoomClock(MatchSession.Get<string>(ClockKey, null));
+        SaltShopClientState.Invalidate();
     }
 }
 

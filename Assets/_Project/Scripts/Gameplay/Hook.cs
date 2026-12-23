@@ -1,5 +1,6 @@
 using Mirror;
 using Photon.Pun;
+using Photon.Realtime;
 using System.Collections;
 using UnityEngine;
 
@@ -61,6 +62,23 @@ public class Hook : MonoBehaviourPunCallbacks
 
     private Coroutine returnRoutine;
     private float boostUntil;
+
+    /// <summary>Actor number of the player whose fish is fighting on this hook (0 = nobody). Known on
+    /// every client; the fisherman must not be able to reel while it is set.</summary>
+    private int fightActor;
+    /// <summary>LAN only: a snag fight is going on (LAN fights carry no actor number).</summary>
+    private bool lanFight;
+
+    /// <summary>True while a fish is fighting on this hook (escape keys or the Spacebar battle).</summary>
+    public bool InFight => fightActor != 0 || lanFight;
+    public int FightActor => fightActor;
+
+    /// <summary>Seconds an empty hook waits at the rod before it is put away. A snag seen by the fish's
+    /// player in the last moment of the reel still reaches the fisherman in time to start the fight.</summary>
+    private const float EmptyHookHoldSeconds = 0.3f;
+
+    /// <summary>Gap kept between the deepest cast and the sand.</summary>
+    private const float AboveSand = 0.45f;
 
     /// <summary>World position of the hook's pointed tip.</summary>
     public Vector3 TipWorld => transform.TransformPoint(TipLocal);
@@ -174,7 +192,7 @@ public class Hook : MonoBehaviourPunCallbacks
         {
             if (GameManager.Instance.isFisherMan)
             {
-                if (!isComming && !isReturning && !MiniGameManager.Instance.active && !MashPhaseManager.Instance.active) // 1 = right mouse button
+                if (!isComming && !isReturning && !InFight && !MiniGameManager.Instance.active && !MashPhaseManager.Instance.active) // 1 = right mouse button
                 {
                     LoadReturnToRod_Mirror();
                 }
@@ -183,7 +201,7 @@ public class Hook : MonoBehaviourPunCallbacks
 
         if (PhotonNetwork.IsMasterClient )
         {
-            if (Input.GetMouseButtonDown(1) && !isComming && !isReturning && !MiniGameManager.Instance.active && !MashPhaseManager.Instance.active) // 1 = right mouse button
+            if (Input.GetMouseButtonDown(1) && !isComming && !isReturning && !InFight && !MiniGameManager.Instance.active && !MashPhaseManager.Instance.active) // 1 = right mouse button
             {
                 LoadReturnToRod();
             }
@@ -264,10 +282,21 @@ public class Hook : MonoBehaviourPunCallbacks
     private IEnumerator MoveDown(float distance)
     {
         Vector3 target = transform.position + Vector3.down * distance;
+        if (PondWaterArea.IsAvailable)
+        {
+            // The deepest cast stops a little above the sandbank.
+            target.y = Mathf.Max(target.y, PondWaterArea.SandTopAt(target.x) + AboveSand);
+        }
         while (Vector3.Distance(transform.position, target) > 0.05f)
         {
             transform.position = Vector3.MoveTowards(transform.position, target, dropSpeed * Time.deltaTime);
             yield return null;
+        }
+
+        if (wormInstance == null)
+        {
+            isComming = false; // the bait is gone already; the hook can still be reeled in
+            yield break;
         }
 
         if (GS.Instance.isLan)
@@ -300,10 +329,71 @@ public class Hook : MonoBehaviourPunCallbacks
         photonView.RPC(nameof(LoadReturnToRod), RpcTarget.MasterClient);
     }
 
+    /// <summary>The fight is over (or junk was hung on the hook): the hook comes up.</summary>
     [PunRPC]
     public void LoadReturnToRod()
     {
+        fightActor = 0;
+        if (!GS.Instance.isLan && PhotonNetwork.InRoom)
+        {
+            photonView.RPC(nameof(EndFightRPC), RpcTarget.Others);
+        }
         StartReturn();
+    }
+
+    [PunRPC]
+    private void EndFightRPC()
+    {
+        fightActor = 0;
+    }
+
+    /// <summary>
+    /// A fish bit or was snagged. Sent to everyone; the first fish the master hears from keeps the
+    /// hook, and a second fish on the same hook is let go again.
+    /// </summary>
+    [PunRPC]
+    public void BeginFightRPC(int actor, bool snagged, Vector3 snaggedTipAt)
+    {
+        if (fightActor != 0 && fightActor != actor)
+        {
+            if (PhotonNetwork.IsMasterClient)
+            {
+                Player late = PhotonNetwork.CurrentRoom.GetPlayer(actor);
+                if (late != null) photonView.RPC(nameof(FightRejectedRPC), late, fightActor);
+            }
+            return;
+        }
+
+        fightActor = actor;
+        if (PhotonNetwork.IsMasterClient)
+        {
+            StopReelingForSnag(snagged ? snaggedTipAt : (Vector3?)null);
+        }
+    }
+
+    [PunRPC]
+    private void FightRejectedRPC(int actorOnHook)
+    {
+        fightActor = actorOnHook;
+        FishController fish = GameManager.Instance != null ? GameManager.Instance.myFish : null;
+        if (fish != null) fish.ReleaseFromHook("another fish is already on this hook");
+    }
+
+    /// <summary>The player fighting on this hook left: nobody would ever end the fight.</summary>
+    public override void OnPlayerLeftRoom(Player otherPlayer)
+    {
+        if (!PhotonNetwork.IsMasterClient || otherPlayer == null || fightActor != otherPlayer.ActorNumber)
+        {
+            return;
+        }
+
+        Debug.Log("[Hook] The player on the hook left - reeling in.");
+        if (MashPhaseManager.Instance != null && MashPhaseManager.Instance.active)
+        {
+            MashPhaseManager.Instance.EndForLeaver();
+        }
+        if (fishermanController != null) fishermanController.OnFightAnimation(false);
+        LoadReturnToRod();
     }
 
     public void LoadReturnToRod_Mirror()
@@ -313,6 +403,7 @@ public class Hook : MonoBehaviourPunCallbacks
 
     private void StartReturn()
     {
+        lanFight = false;
         if (isReturning)
         {
             return;
@@ -343,17 +434,12 @@ public class Hook : MonoBehaviourPunCallbacks
     /// 1.20 fixes, item 13: a fish was snagged by the rising hook. The hook stops where it is and
     /// the fight starts, exactly as if the fish had bitten.
     /// </summary>
-    [PunRPC]
-    public void SnagStopRPC(Vector3 snaggedTipAt)
-    {
-        StopReelingForSnag(snaggedTipAt);
-    }
-
     /// <param name="snaggedTipAt">Where the fish's side saw the point touch it. The reel keeps
     /// running until this message arrives, so the hook is pulled back to that spot: otherwise it
     /// stops a little above the fish it snagged.</param>
     public void StopReelingForSnag(Vector3? snaggedTipAt = null)
     {
+        if (GS.Instance.isLan) lanFight = true;
         if (!isReturning)
         {
             return;
@@ -423,6 +509,11 @@ public class Hook : MonoBehaviourPunCallbacks
                
                 transform.position = Vector3.MoveTowards(transform.position, target, CurrentReelSpeed() * Time.deltaTime);
                 yield return null;
+            }
+
+            if (!GS.Instance.isLan && wormParent.childCount == 0)
+            {
+                yield return new WaitForSeconds(EmptyHookHoldSeconds); // a late snag stops this coroutine
             }
 
             fishermanController.OnFishGoatAnimation(false);
@@ -523,6 +614,11 @@ public class Hook : MonoBehaviourPunCallbacks
     // ✅ Updated to avoid obsolete warning
     void OnDestroy()
     {
+        if (!gameObject.scene.isLoaded || GameManager.Instance == null)
+        {
+            return; // the scene is going away: nothing was caught and nothing was used up
+        }
+
         if (PhotonNetwork.IsMasterClient)
         {
             // Use the cached reference (set in Awake/Update) and fall back to the singleton.
@@ -541,10 +637,7 @@ public class Hook : MonoBehaviourPunCallbacks
             FishController myFish = GameManager.Instance.myFish;
             if (myFish != null)
             {
-                if (myFish.catchadeFish)
-                {
-                    myFish.DestroyCatchFish();
-                }
+                myFish.OnHookGone(this);
             }
         }
     }

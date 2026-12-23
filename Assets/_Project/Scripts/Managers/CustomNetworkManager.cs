@@ -47,6 +47,7 @@ public struct ScoreSystemConfigMessage : NetworkMessage
     public string spacebarJamMax;
     public string fishTimerSeconds;
     public string hungerWormRateAmount;
+    public string hookWormHunger;
     public string hungerDepletionRate;
     public string bassSpeed;
     public string goldenFishSpeed;
@@ -60,12 +61,6 @@ public struct ScoreSystemConfigMessage : NetworkMessage
     public string junkSpawnInterval;
     public string junkSpawnThreshold;
     public string junkMaxCount;
-}
-
-public struct SaltShopStateMessage : NetworkMessage
-{
-    // Resolved SaltShopState as JSON. Sent by the host so clients never compute the shop locally.
-    public string stateJson;
 }
 
 public class CustomNetworkManager : NetworkManager
@@ -118,12 +113,6 @@ public class CustomNetworkManager : NetworkManager
             NetworkClient.RegisterHandler<GameModeMessage>(OnReceiveGameMode_Client);
             NetworkClient.RegisterHandler<ScoreSystemConfigMessage>(OnReceiveScoreSystemSettings_Client);
         }
-        NetworkClient.RegisterHandler<SaltShopStateMessage>(OnReceiveSaltShopState_Client);
-    }
-
-    private void OnReceiveSaltShopState_Client(SaltShopStateMessage msg)
-    {
-        SaltShopClientState.ApplyServerState(msg.stateJson);
     }
 
     // ----------- CLIENT RECEIVE -----------
@@ -178,6 +167,7 @@ public class CustomNetworkManager : NetworkManager
         GS.Instance.scoreSystemSettings.spacebarJamMax = DefaultIfBlank(msg.spacebarJamMax, ScoreSystemSettings.DefaultSpacebarJamMax.ToString());
         GS.Instance.scoreSystemSettings.fishTimerSeconds = DefaultIfBlank(msg.fishTimerSeconds, ScoreSystemSettings.DefaultFishTimerSeconds.ToString());
         GS.Instance.scoreSystemSettings.hungerWormRateAmount = DefaultIfBlank(msg.hungerWormRateAmount, ScoreSystemSettings.DefaultHungerWormRateAmount.ToString());
+        GS.Instance.scoreSystemSettings.hookWormHunger = DefaultIfBlank(msg.hookWormHunger, ScoreSystemSettings.DefaultHookWormHunger.ToString());
         GS.Instance.scoreSystemSettings.hungerDepletionRate = DefaultIfBlank(msg.hungerDepletionRate, ScoreSystemSettings.DefaultHungerDepletionRate.ToString());
         GS.Instance.scoreSystemSettings.bassSpeed = DefaultIfBlank(msg.bassSpeed, ScoreSystemSettings.DefaultBassSpeed.ToString());
         GS.Instance.scoreSystemSettings.goldenFishSpeed = DefaultIfBlank(msg.goldenFishSpeed, ScoreSystemSettings.DefaultGoldenFishSpeed.ToString());
@@ -239,14 +229,6 @@ public class CustomNetworkManager : NetworkManager
             GameModeMessage modeMsg = new GameModeMessage { gameMode = GS.Instance.currentGameMode };
             conn.Send(modeMsg);
             conn.Send(CreateScoreSystemConfigMessage(GS.Instance.scoreSystemSettings));
-
-            // Server-authoritative Sal-T shop: the host resolves the rotation from
-            // shop_config.json and pushes it; the client displays exactly this payload.
-            SaltShopState shopState = SaltShopService.ResolveCurrentShop();
-            if (shopState != null)
-            {
-                conn.Send(new SaltShopStateMessage { stateJson = shopState.ToJson() });
-            }
         }
     }
 
@@ -459,9 +441,6 @@ public class CustomNetworkManager : NetworkManager
 
         Debug.Log("🚨 Host disconnected or connection lost.");
 
-        // Drop the session's shop payload so a stale host rotation can't linger after leaving.
-        SaltShopClientState.ClearServerState();
-
         if (LANDiscoveryMenu.Instance != null)
         {
             if (CreateJoinManager.Instance.isJoining)
@@ -517,6 +496,7 @@ public class CustomNetworkManager : NetworkManager
             spacebarJamMax = settings.spacebarJamMax ?? string.Empty,
             fishTimerSeconds = settings.fishTimerSeconds ?? string.Empty,
             hungerWormRateAmount = settings.hungerWormRateAmount ?? string.Empty,
+            hookWormHunger = settings.hookWormHunger ?? string.Empty,
             hungerDepletionRate = settings.hungerDepletionRate ?? string.Empty,
             bassSpeed = settings.bassSpeed ?? string.Empty,
             goldenFishSpeed = settings.goldenFishSpeed ?? string.Empty,

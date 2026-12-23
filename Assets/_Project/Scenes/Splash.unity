@@ -984,12 +984,12 @@ MonoBehaviour:
     goldenFishBonusPoints: 
     spacebarJamMin: 
     spacebarJamMax: 
-    fishTimerSeconds: 3
+    fishTimerSeconds: 
     hungerWormRateAmount: 
-    hungerDepletionRate: 1
+    hungerDepletionRate: 
     bassSpeed: 3
     goldenFishSpeed: 3
-    troutSpeed: 3
+    troutSpeed: 
     wormSpawnRate: 5
     wormsPerPlayer: 3
     verticalSwimSpeed: 1.2

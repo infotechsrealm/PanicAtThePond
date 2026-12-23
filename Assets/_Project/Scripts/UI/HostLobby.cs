@@ -33,7 +33,6 @@ public class HostLobby : MonoBehaviourPunCallbacks
     private const string FishTimerFieldName = "FishTimer_InputField";
     private const string HungerDepletionRateFieldName = "DepletionHungerRate_InputField";
     private static readonly Vector2 FishTimerInputOffset = new Vector2(0f, -70f);
-    private static readonly Vector2 FishTimerLabelOffset = new Vector2(-115f, 0f);
     private static readonly Vector2 HungerDepletionInputOffset = new Vector2(155f, 0f);
     private static readonly Vector2 HungerDepletionLabelOffset = new Vector2(0f, 55f);
     private static readonly Vector2 BassSpeedInputOffset = new Vector2(0f, -62f);
@@ -66,6 +65,8 @@ public class HostLobby : MonoBehaviourPunCallbacks
     private TMP_InputField goldenFishBonusInput;
     private Button scoreResetButton;
     private GameObject scoreSecondPage;
+    private GameObject scoreThirdPage;
+    private Button resetPlayerButton;
     private Button scoreNextPageButton;
     private Button scorePreviousPageButton;
     private bool scoreLayoutAdjusted;
@@ -79,6 +80,9 @@ public class HostLobby : MonoBehaviourPunCallbacks
         ScoreSystem.onClick.AddListener(Open_Score);
         BackScore.onClick.AddListener(Close_Score);
         RefreshScoreSystemUIFromState();
+
+        // Client, 1.21: Invite Friends above Hints; Debug Mode beside it (the host's lobby only).
+        InviteFriendsButton.Create(hintButton, ScoreSystem);
     }
 
     public override void OnEnable()
@@ -224,6 +228,9 @@ public class HostLobby : MonoBehaviourPunCallbacks
             }
         }
 
+        CreateThirdPage();
+        SwapFishHeadings();
+
         List<TMP_InputField> allInputs = ScoreUI.GetComponentsInChildren<TMP_InputField>(true).ToList();
 
         fishermanWinInput = FindInput(allInputs, FishermanWinFieldName);
@@ -250,6 +257,7 @@ public class HostLobby : MonoBehaviourPunCallbacks
         goldenFishBonusInput = FindInput(allInputs, GoldenFishBonusFieldName);
         CreateAdditionalDebugInputs(allInputs);
         CreatePage2Extras(allInputs);
+        ArrangeMovedSettings(allInputs);
 
         scoreInputs.Clear();
         TryRegisterInput(fishermanWinInput);
@@ -402,6 +410,23 @@ public class HostLobby : MonoBehaviourPunCallbacks
             scorePreviousPageButton.onClick.AddListener(CloseScoreSecondPage);
         }
 
+        // Page 2 gets the same "next" arrow as page 1; page 3's "back" arrow returns to page 2.
+        if (scoreNextPageButton != null && scoreSecondPage != null && scoreThirdPage != null)
+        {
+            Button toThird = Instantiate(scoreNextPageButton, scoreNextPageButton.transform.parent);
+            toThird.name = "Right Page 2";
+            toThird.transform.SetParent(scoreSecondPage.transform, true);
+            toThird.onClick = new Button.ButtonClickedEvent();
+            toThird.onClick.AddListener(() => ShowThirdPage(true));
+
+            Button toSecond = scoreThirdPage.GetComponentInChildren<Button>(true);
+            if (toSecond != null)
+            {
+                toSecond.onClick = new Button.ButtonClickedEvent();
+                toSecond.onClick.AddListener(() => ShowThirdPage(false));
+            }
+        }
+
         CloseScoreSecondPage();
         scorePagesInitialized = true;
     }
@@ -416,8 +441,15 @@ public class HostLobby : MonoBehaviourPunCallbacks
         ApplyScoreDebugExactRects();
     }
 
+    private void ShowThirdPage(bool show)
+    {
+        if (scoreThirdPage != null) scoreThirdPage.SetActive(show);
+        ApplyScoreDebugExactRects();
+    }
+
     private void CloseScoreSecondPage()
     {
+        if (scoreThirdPage != null) scoreThirdPage.SetActive(false);
         if (scoreSecondPage != null)
         {
             scoreSecondPage.SetActive(false);
@@ -551,12 +583,6 @@ public class HostLobby : MonoBehaviourPunCallbacks
             }
         }
 
-        TextMeshProUGUI fishTimerLabel = labels.FirstOrDefault(label => NormalizeInputName(label.text) == "Fish Timer");
-        if (fishTimerLabel != null)
-        {
-            fishTimerLabel.text = "Fish Timer\nTime / Depletion";
-            AlignLabelWithInput(fishTimerLabel, fishTimerInput, FishTimerLabelOffset);
-        }
 
         ApplyScoreDebugExactRects();
         scoreLayoutAdjusted = true;
@@ -654,28 +680,6 @@ public class HostLobby : MonoBehaviourPunCallbacks
         return labelObject;
     }
 
-    private static void AlignLabelWithInput(TextMeshProUGUI label, TMP_InputField input, Vector2 offsetFromInput)
-    {
-        RectTransform labelRect = label != null ? label.transform as RectTransform : null;
-        RectTransform inputRect = input != null ? input.transform as RectTransform : null;
-        if (labelRect == null || inputRect == null)
-        {
-            return;
-        }
-
-        if (labelRect.parent != inputRect.parent)
-        {
-            labelRect.SetParent(inputRect.parent, false);
-        }
-
-        labelRect.anchorMin = inputRect.anchorMin;
-        labelRect.anchorMax = inputRect.anchorMax;
-        labelRect.pivot = inputRect.pivot;
-        labelRect.anchoredPosition = inputRect.anchoredPosition + offsetFromInput;
-        labelRect.sizeDelta = new Vector2(190f, 56f);
-        label.alignment = TextAlignmentOptions.Center;
-    }
-
     private static void ExpandClickableInput(TMP_InputField input)
     {
         if (input == null)
@@ -718,20 +722,7 @@ public class HostLobby : MonoBehaviourPunCallbacks
         Canvas.ForceUpdateCanvases();
         TextMeshProUGUI[] labels = ScoreUI.GetComponentsInChildren<TextMeshProUGUI>(true);
         TextMeshProUGUI troutLabel = labels.FirstOrDefault(label => NormalizeInputName(label.text) == "Trout Speed");
-        TextMeshProUGUI goldenLabel = labels.FirstOrDefault(label => NormalizeInputName(label.text) == "Golden Fish Speed");
-        TextMeshProUGUI bassLabel = labels.FirstOrDefault(label => NormalizeInputName(label.text) == "Bass Speed");
         TextMeshProUGUI depletionLabel = labels.FirstOrDefault(label => label.name == SceneObjectNames.DepletionLabel);
-
-        RectTransform goldenInput = goldenFishSpeedInput != null ? goldenFishSpeedInput.transform as RectTransform : null;
-
-        // Trout box: under its label, on the golden fish speed box's row, same size as that box.
-        RectTransform troutInput = troutSpeedInput != null ? troutSpeedInput.transform as RectTransform : null;
-        if (troutInput != null && goldenInput != null && troutLabel != null)
-        {
-            troutInput.sizeDelta = goldenInput.sizeDelta;
-            Vector3 golden = WorldCenter(goldenInput);
-            MoveCenterTo(troutInput, new Vector3(WorldCenter(troutLabel.rectTransform).x, golden.y, 0f));
-        }
 
         // Depletion box (on the golden fish bonus row) gets its label on the label row above it.
         RectTransform depletionInput = hungerDepletionRateInput != null ? hungerDepletionRateInput.transform as RectTransform : null;
@@ -768,14 +759,6 @@ public class HostLobby : MonoBehaviourPunCallbacks
         }
 
         LayoutPage2Extras();
-
-        // Page 2: the bass label sat below its box; put it level with it.
-        RectTransform bassInput = bassSpeedInput != null ? bassSpeedInput.transform as RectTransform : null;
-        if (bassLabel != null && bassInput != null)
-        {
-            Vector3 label = WorldCenter(bassLabel.rectTransform);
-            MoveCenterTo(bassLabel.rectTransform, new Vector3(label.x, WorldCenter(bassInput).y, 0f));
-        }
     }
 
 
@@ -820,15 +803,13 @@ public class HostLobby : MonoBehaviourPunCallbacks
             return;
         }
 
-        AddExtra("Worms Per Player", "WormsPerPlayer_InputField", new Vector2(LeftBoxX, 410f),
+        AddExtra("Worms Per Player", "WormsPerPlayer_InputField", new Vector2(LeftBoxX, 330f),
             x => x.wormsPerPlayer, (x, v) => x.wormsPerPlayer = v, allInputs);
-        AddExtra("Vertical Swim Speed", "VerticalSwimSpeed_InputField", new Vector2(LeftBoxX, 490f),
-            x => x.verticalSwimSpeed, (x, v) => x.verticalSwimSpeed = v, allInputs);
-        AddExtra("Snagging Escape Timer", "SnagEscapeTimer_InputField", new Vector2(LeftBoxX, 570f),
+        AddExtra("Snagging Escape Timer", "SnagEscapeTimer_InputField", new Vector2(LeftBoxX, 490f),
             x => x.snagEscapeTimer, (x, v) => x.snagEscapeTimer = v, allInputs);
-        AddExtra("Base Reeling Speed", "BaseReelSpeed_InputField", new Vector2(LeftBoxX, 650f),
+        AddExtra("Base Reeling Speed", "BaseReelSpeed_InputField", new Vector2(LeftBoxX, 570f),
             x => x.baseReelSpeed, (x, v) => x.baseReelSpeed = v, allInputs);
-        AddExtra("Right-Click Speed Boost", "ReelBoost_InputField", new Vector2(LeftBoxX, 730f),
+        AddExtra("Right-Click Speed Boost", "ReelBoost_InputField", new Vector2(LeftBoxX, 650f),
             x => x.reelBoost, (x, v) => x.reelBoost = v, allInputs);
 
         AddExtra("Junk Spawn Interval (sec)", "JunkSpawnInterval_InputField", new Vector2(JunkBoxX, 300f),
@@ -857,6 +838,126 @@ public class HostLobby : MonoBehaviourPunCallbacks
 
         ShowShopInterval();
         shopCountdownText.gameObject.AddComponent<ShopRotationCountdownLabel>();
+    }
+
+    // ----- 1.21: page 3 and the settings that changed page -----
+
+    private const float SpeedBoxX = 1050f;
+    private const float HungerBoxX = 1560f;
+
+    /// <summary>Settings that existed before 1.21 and moved: box, new label, page and place.</summary>
+    private readonly List<ExtraField> movedFields = new List<ExtraField>();
+
+    /// <summary>Page 3 is page 2's empty frame: background, title and back arrow.</summary>
+    private void CreateThirdPage()
+    {
+        if (scoreSecondPage == null || scoreThirdPage != null)
+        {
+            return;
+        }
+
+        scoreThirdPage = Instantiate(scoreSecondPage, scoreSecondPage.transform.parent);
+        scoreThirdPage.name = "3rd Panel";
+        scoreThirdPage.transform.SetSiblingIndex(scoreSecondPage.transform.GetSiblingIndex() + 1);
+        foreach (TMP_InputField input in scoreThirdPage.GetComponentsInChildren<TMP_InputField>(true))
+        {
+            DestroyImmediate(input.gameObject);
+        }
+        foreach (TextMeshProUGUI text in scoreThirdPage.GetComponentsInChildren<TextMeshProUGUI>(true))
+        {
+            if (!NormalizeInputName(text.text).Equals("score system", System.StringComparison.OrdinalIgnoreCase))
+            {
+                DestroyImmediate(text.gameObject);
+            }
+        }
+        scoreThirdPage.SetActive(false);
+    }
+
+    /// <summary>The fish row's "Worm" and "Win" headings stood over each other's boxes.</summary>
+    private void SwapFishHeadings()
+    {
+        Transform headings = FindChildByName(ScoreUI.transform, "Headers 2");
+        if (headings == null) return;
+        foreach (TextMeshProUGUI text in headings.GetComponentsInChildren<TextMeshProUGUI>(true))
+        {
+            string heading = NormalizeInputName(text.text);
+            if (heading.Equals("worm", System.StringComparison.OrdinalIgnoreCase)) text.text = "Win";
+            else if (heading.Equals("win", System.StringComparison.OrdinalIgnoreCase)) text.text = "Worm";
+        }
+        foreach (TextMeshProUGUI text in ScoreUI.GetComponentsInChildren<TextMeshProUGUI>(true))
+        {
+            string unit = NormalizeInputName(text.text);
+            if (unit.Equals("point", System.StringComparison.OrdinalIgnoreCase)) text.text = "Points";
+            else if (unit.Equals("points", System.StringComparison.OrdinalIgnoreCase)) text.text = "Point";
+        }
+    }
+
+    private void HideLabel(params string[] texts)
+    {
+        foreach (TextMeshProUGUI label in ScoreUI.GetComponentsInChildren<TextMeshProUGUI>(true))
+        {
+            if (System.Array.IndexOf(texts, NormalizeInputName(label.text)) >= 0) label.gameObject.SetActive(false);
+        }
+    }
+
+    private void MoveSetting(string label, TMP_InputField input, Transform page, Vector2 at, float size)
+    {
+        if (input == null || page == null) return;
+        input.transform.SetParent(page, false);
+        TextMeshProUGUI text = CreatePage2Text(label, size, TextAlignmentOptions.Right, Vector2.zero, new Vector2(430f, 56f));
+        text.transform.SetParent(page, true);
+        movedFields.Add(new ExtraField { label = label, input = input, labelText = text, at = at });
+    }
+
+    /// <summary>
+    /// Client, 1.21: the escape timers sit together on page 2, the two worm hunger settings together
+    /// on page 1, and all four speeds together on page 3. That frees page 1's bottom right corner
+    /// for Reset Player Progress.
+    /// </summary>
+    private void ArrangeMovedSettings(List<TMP_InputField> allInputs)
+    {
+        if (scoreSecondPage == null || scoreThirdPage == null || movedFields.Count > 0) return;
+
+        HideLabel("Fish Timer", "Hunger Worm Rate", "Amount", "/100", "Trout Speed", "Golden Fish Speed", "Bass Speed");
+
+        Transform first = ScoreUI.transform;
+        MoveSetting("Normal Escape Timer", fishTimerInput, scoreSecondPage.transform, new Vector2(LeftBoxX, 410f), 38f);
+
+        // Page 1. New objects go under the second page's panel in the draw order.
+        MoveSetting("Regular Worm Hunger", hungerWormRateInput, first, new Vector2(HungerBoxX, 500f), 36f);
+        AddExtra("Hook Worm Hunger", "HookWormHunger_InputField", new Vector2(HungerBoxX, 590f),
+            x => x.hookWormHunger, (x, v) => x.hookWormHunger = v, allInputs);
+        ExtraField hook = extraFields[extraFields.Count - 1];
+        hook.input.transform.SetParent(first, false);
+        hook.labelText.transform.SetParent(first, true);
+        hook.labelText.fontSizeMax = 36f;
+        for (int i = 0; i < 2; i++)
+        {
+            TextMeshProUGUI outOf = CreatePage2Text("/100", 36f, TextAlignmentOptions.Left, new Vector2(1670f, 500f + 90f * i), new Vector2(100f, 56f));
+            outOf.transform.SetParent(first, true);
+            outOf.transform.SetSiblingIndex(scoreSecondPage.transform.GetSiblingIndex());
+        }
+        foreach (Transform t in new[] { hungerWormRateInput.transform, movedFields[1].labelText.transform, hook.input.transform, hook.labelText.transform })
+        {
+            t.SetSiblingIndex(scoreSecondPage.transform.GetSiblingIndex());
+        }
+
+        // Page 3.
+        MoveSetting("Goldfish Speed", goldenFishSpeedInput, scoreThirdPage.transform, new Vector2(SpeedBoxX, 330f), 44f);
+        MoveSetting("Trout Speed", troutSpeedInput, scoreThirdPage.transform, new Vector2(SpeedBoxX, 430f), 44f);
+        MoveSetting("Bass Speed", bassSpeedInput, scoreThirdPage.transform, new Vector2(SpeedBoxX, 530f), 44f);
+        AddExtra("Vertical Swimming Speed", "VerticalSwimSpeed_InputField", new Vector2(SpeedBoxX, 630f),
+            x => x.verticalSwimSpeed, (x, v) => x.verticalSwimSpeed = v, allInputs);
+        ExtraField vertical = extraFields[extraFields.Count - 1];
+        vertical.input.transform.SetParent(scoreThirdPage.transform, false);
+        vertical.labelText.transform.SetParent(scoreThirdPage.transform, true);
+        vertical.labelText.fontSizeMax = 44f;
+
+        resetPlayerButton = CreatePage2Button("ResetPlayerProgress_Button", "Reset Player Progress", new Vector2(110f, 20f), out _,
+            () => PlayerProgressReset.OpenSelector(ScoreUI.transform));
+        resetPlayerButton.transform.SetParent(first, true);
+        resetPlayerButton.transform.SetSiblingIndex(scoreSecondPage.transform.GetSiblingIndex());
+        resetPlayerButton.GetComponent<Image>().color = new Color(0.6f, 0.2f, 0.15f, 0.9f);
     }
 
     private void AddExtra(string label, string objectName, Vector2 at,
@@ -957,17 +1058,25 @@ public class HostLobby : MonoBehaviourPunCallbacks
         RectTransform template = wormSpawnRateInput.transform as RectTransform;
         TextMeshProUGUI[] labels = ScoreUI.GetComponentsInChildren<TextMeshProUGUI>(true);
         TextMeshProUGUI wormLabel = labels.FirstOrDefault(label => NormalizeInputName(label.text) == "Worm Spawn Rate");
-        TextMeshProUGUI bassLabel = labels.FirstOrDefault(label => NormalizeInputName(label.text) == "Bass Speed");
         float boxWidthWorld = WorldSize(template).x;
 
         // The two settings that were already on this page move up to start the left column.
         PlaceRow(wormSpawnRateInput, wormLabel, new Vector2(LeftBoxX, 250f), boxWidthWorld);
-        PlaceRow(bassSpeedInput, bassLabel, new Vector2(LeftBoxX, 330f), boxWidthWorld);
+        foreach (ExtraField moved in movedFields)
+        {
+            MatchSize((RectTransform)moved.input.transform, template);
+            PlaceRow(moved.input, moved.labelText, moved.at, boxWidthWorld);
+        }
+        if (resetPlayerButton != null)
+        {
+            MoveCenterTo((RectTransform)resetPlayerButton.transform, Page2World(new Vector2(1330f, 862f)));
+            resetPlayerButton.gameObject.SetActive(PlayerProgressReset.CanInitiate);
+        }
 
         foreach (ExtraField extra in extraFields)
         {
             RectTransform box = extra.input.transform as RectTransform;
-            box.sizeDelta = template.sizeDelta;
+            MatchSize(box, template);
             PlaceRow(extra.input, extra.labelText, extra.at, boxWidthWorld);
         }
 
@@ -1007,6 +1116,16 @@ public class HostLobby : MonoBehaviourPunCallbacks
             float gap = boxWidthWorld * 0.25f;
             MoveCenterTo(label.rectTransform, new Vector3(boxCenter.x - boxWidthWorld * 0.5f - gap - labelWidthWorld * 0.5f, boxCenter.y, 0f));
         }
+    }
+
+    /// <summary>The same size on screen as the template, whatever scale and size the box's parent has.</summary>
+    private static void MatchSize(RectTransform box, RectTransform template)
+    {
+        box.anchorMin = box.anchorMax = new Vector2(0.5f, 0.5f);
+        box.sizeDelta = template.rect.size;
+        Vector3 parent = box.parent.lossyScale;
+        Vector3 wanted = template.lossyScale;
+        box.localScale = new Vector3(wanted.x / parent.x, wanted.y / parent.y, 1f);
     }
 
     private static Vector2 WorldSize(RectTransform rect)

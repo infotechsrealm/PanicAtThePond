@@ -123,14 +123,7 @@ public class GameManager : MonoBehaviourPunCallbacks
         if (gameOverPanel != null)
             gameOverPanel.SetActive(false);
 
-        if (PhotonNetwork.IsMasterClient)
-        {
-            GS.Instance.isMasterClient = true;
-        }
-        else
-        {
-            GS.Instance.isMasterClient = false;
-        }
+        RefreshHostFlag();
 
         // === STEAM ACHIEVEMENT DEBUG ON START ===
         Debug.Log("========================================");
@@ -183,6 +176,214 @@ public class GameManager : MonoBehaviourPunCallbacks
     // Joining a match in progress, reconnecting, and the host leaving (client feedback 1.20,
     // items 1, 2 and 6)
     // =====================================================================================
+
+    /// <summary>
+    /// GS.isMasterClient means "this player is the room's host". It used to be copied from Photon's
+    /// master role at every round load. The fisherman holds that role, so after a round a client had
+    /// won as the fisherman, that client became "the host" for the rest of the session and the real
+    /// host lost Play Again, Lobby and the settings (client, 1.21). The room's creator decides it now.
+    /// </summary>
+    private static void RefreshHostFlag()
+    {
+        bool known = PhotonNetwork.InRoom && !string.IsNullOrEmpty(MatchSession.HostSid);
+        GS.Instance.isMasterClient = known
+            ? MatchSession.IsHost(PhotonNetwork.LocalPlayer)
+            : PhotonNetwork.IsMasterClient;
+    }
+
+    // =====================================================================================
+    // Pickups: the master decides (client, 1.21 "authoritative pickup handling")
+    // =====================================================================================
+
+    public enum PickupKind { GoldenFish, Worm, Junk }
+
+    /// <summary>Golden fish claims are collected this long and the earliest touch wins, so a client
+    /// does not lose to the host just because the host's own claim needs no network trip.</summary>
+    private const float GoldenClaimWindow = 0.15f;
+
+    private readonly HashSet<int> claimedPickups = new HashSet<int>();
+    private bool goldenFishTaken;
+    private int goldenFishWinner = -1;
+    private bool goldenClaimOpen;
+    private double bestGoldenTime;
+    private int bestGoldenFish;
+    private Player bestGoldenPlayer;
+
+    /// <summary>A golden fish was eaten this round (known on every client).</summary>
+    public bool GoldenFishTaken => goldenFishTaken;
+
+    /// <summary>The local fish touched something: ask the master for it.</summary>
+    public void ClaimPickup(PickupKind kind, int pickupViewId, int fishViewId)
+    {
+        photonView.RPC(nameof(ClaimPickupRPC), RpcTarget.MasterClient, (int)kind, pickupViewId, fishViewId, PhotonNetwork.Time);
+        PhotonNetwork.SendAllOutgoingCommands();
+    }
+
+    [PunRPC]
+    private void ClaimPickupRPC(int kind, int pickupViewId, int fishViewId, double touchedAt, PhotonMessageInfo info)
+    {
+        if (!PhotonNetwork.IsMasterClient || isRoundEnding) return;
+
+        PhotonView pickup = PhotonView.Find(pickupViewId);
+        PhotonView fishView = PhotonView.Find(fishViewId);
+        FishController fish = fishView != null ? fishView.GetComponent<FishController>() : null;
+        if (pickup == null || fish == null || fish.isDead || info.Sender == null) return;
+
+        switch ((PickupKind)kind)
+        {
+            case PickupKind.GoldenFish:
+                if (goldenFishTaken) return;
+                // The touch time is the player's own clock reading: never trust more than half a second.
+                double at = System.Math.Max(touchedAt, PhotonNetwork.Time - 0.5);
+                if (!goldenClaimOpen || at < bestGoldenTime)
+                {
+                    bestGoldenTime = at;
+                    bestGoldenFish = fishViewId;
+                    bestGoldenPlayer = info.Sender;
+                }
+                if (!goldenClaimOpen)
+                {
+                    goldenClaimOpen = true;
+                    StartCoroutine(SettleGoldenFish(pickupViewId));
+                }
+                break;
+
+            case PickupKind.Worm:
+                if (!claimedPickups.Add(pickupViewId)) return;
+                PhotonNetwork.Destroy(pickup.gameObject);
+                photonView.RPC(nameof(WormEatenRPC), info.Sender);
+                break;
+
+            case PickupKind.Junk:
+                JunkManager junk = pickup.GetComponent<JunkManager>();
+                if (junk == null || pickup.transform.parent != null || fish.carriedJunk != null) return;
+                if (!claimedPickups.Add(pickupViewId)) return;
+                junk.CallFreezeObjectRPC();
+                fishView.RPC(nameof(FishController.SetJunkInFish), RpcTarget.AllBuffered, pickupViewId);
+                break;
+        }
+        PhotonNetwork.SendAllOutgoingCommands();
+    }
+
+    private IEnumerator SettleGoldenFish(int goldenViewId)
+    {
+        yield return new WaitForSeconds(GoldenClaimWindow);
+        goldenClaimOpen = false;
+
+        PhotonView fishView = PhotonView.Find(bestGoldenFish);
+        if (goldenFishTaken || isRoundEnding || fishView == null || bestGoldenPlayer == null
+            || PhotonNetwork.CurrentRoom.GetPlayer(bestGoldenPlayer.ActorNumber) == null)
+        {
+            yield break;
+        }
+
+        Debug.Log($"[Pickup] The golden fish goes to {bestGoldenPlayer.NickName}.");
+        photonView.RPC(nameof(GoldenFishWonRPC), RpcTarget.All, goldenViewId, bestGoldenPlayer.ActorNumber, bestGoldenPlayer.NickName);
+        PhotonNetwork.SendAllOutgoingCommands();
+    }
+
+    [PunRPC]
+    private void GoldenFishWonRPC(int goldenViewId, int winnerActor, string winnerName)
+    {
+        if (goldenFishTaken) return;
+        goldenFishTaken = true;
+        goldenFishWinner = winnerActor;
+
+        PhotonView view = PhotonView.Find(goldenViewId);
+        GameObject golden = view != null ? view.gameObject : null;
+        FishController.HideGoldenFish(golden);
+
+        bool mine = myFish != null && PhotonNetwork.LocalPlayer.ActorNumber == winnerActor;
+        Debug.Log($"[Pickup] {winnerName} ate the golden fish{(mine ? " (me)" : string.Empty)}.");
+        if (IsTiebreakerScene)
+        {
+            if (mine) myFish.WinTiebreaker();
+            TiebreakerWonRPC(winnerName);
+        }
+        else if (mine)
+        {
+            myFish.EatGoldenFish(golden);
+        }
+    }
+
+    [PunRPC]
+    private void WormEatenRPC()
+    {
+        if (myFish != null && !myFish.isDead) myFish.EatWorm();
+    }
+
+    /// <summary>A dropped piece of trash can be picked up again.</summary>
+    public void ReleasePickup(int viewId)
+    {
+        claimedPickups.Remove(viewId);
+    }
+
+    /// <summary>The golden fish winner left before the rod reached them: a new golden fish appears.</summary>
+    [PunRPC]
+    private void ReopenGoldenRoundRPC()
+    {
+        goldenFishTaken = false;
+        goldenFishWinner = -1;
+        PreloderOnOff(false);
+        if (PhotonNetwork.IsMasterClient && WormSpawner.Instance != null)
+        {
+            WormSpawner.Instance.canSpawn = true;
+            WormSpawner.Instance.SpawnGoldWorm();
+        }
+    }
+
+    // =====================================================================================
+    // Starving in the golden fish scene (client, 1.21): only over when every fish has starved
+    // =====================================================================================
+
+    private bool allStarvedReported;
+
+    /// <summary>The round has ended on this player's screen.</summary>
+    public bool RoundOver => isRoundEnding || (gameOverPanel != null && gameOverPanel.activeInHierarchy);
+
+    private const string StarvedWaiting = "You starved! The other fish are still playing.";
+
+    /// <summary>The local fish starved before anyone became the fisherman.</summary>
+    public void ReportStarvedInGoldenRound()
+    {
+        if (messageText != null && !goldenFishTaken) messageText.text = StarvedWaiting;
+        if (GS.Instance.isLan)
+        {
+            if (AllFishStarved()) CallShowGameOverRPC(StarvationMessage);
+            return;
+        }
+        photonView.RPC(nameof(CheckAllStarvedRPC), RpcTarget.MasterClient);
+        PhotonNetwork.SendAllOutgoingCommands();
+    }
+
+    public const string StarvationMessage = "All of You Starved!";
+
+    /// <summary>True when there are fish and none of them is alive.</summary>
+    public static bool AllFishStarved()
+    {
+        int dead = 0;
+        foreach (FishController fish in FindObjectsByType<FishController>(FindObjectsSortMode.None))
+        {
+            if (fish.isFisherMan) continue;
+            if (!fish.isDead) return false;
+            dead++;
+        }
+        return dead > 0;
+    }
+
+    [PunRPC]
+    private void CheckAllStarvedRPC()
+    {
+        if (!PhotonNetwork.IsMasterClient || allStarvedReported || goldenFishTaken || goldenClaimOpen
+            || fisherManIsSpawned || isRoundEnding || IsTiebreakerScene || !AllFishStarved())
+        {
+            return;
+        }
+
+        allStarvedReported = true;
+        Debug.Log("[Starve] Every fish has starved - the round is over.");
+        CallShowGameOverRPC(StarvationMessage);
+    }
 
     /// <summary>Seconds a fisherman who dropped out has to come back before the fish win the round.</summary>
     public const float FishermanReturnGraceSeconds = 30f;
@@ -339,6 +540,23 @@ public class GameManager : MonoBehaviourPunCallbacks
         {
             ReturnToMainMenuBecauseHostLeft();
             return true;
+        }
+
+        if (PhotonNetwork.IsMasterClient)
+        {
+            // The starved ones may be the only fish left now.
+            Invoke(nameof(CheckAllStarvedRPC), 0.5f);
+            if (goldenFishTaken && !IsTiebreakerScene && player.ActorNumber == goldenFishWinner && FishermanController.Instance == null
+                && string.IsNullOrEmpty(MatchSession.Get<string>(MatchSession.FishermanSidKey, null)))
+            {
+                Debug.Log("[Pickup] The golden fish winner left before becoming the fisherman.");
+                photonView.RPC(nameof(ReopenGoldenRoundRPC), RpcTarget.All);
+            }
+        }
+
+        if (ScoreManager.Instance != null)
+        {
+            ScoreManager.Instance.RemovePlayerChest(player.NickName);
         }
 
         string fishermanSid = MatchSession.Get<string>(MatchSession.FishermanSidKey, null);
@@ -838,9 +1056,11 @@ public class GameManager : MonoBehaviourPunCallbacks
                         GS.Instance.joinedMidMatch = false;
                         isLateJoiner = true;
                         IsTiebreakerScene = GS.Instance.isTiebreakerRound;
+                        RefreshHostFlag();
                         Debug.Log("[Join] This player joined a running match.");
                     }
 
+                    NetworkMotion.ApplyRates();
                     Debug.Log($"✅ Photon is ready - Spawning player. PlayerCount: {PhotonNetwork.CurrentRoom.PlayerCount}, IsMasterClient: {PhotonNetwork.IsMasterClient}");
                     SpawnPlayer();
                     Invoke(nameof(setFishermanWormCounts), 2f);
@@ -1155,6 +1375,7 @@ public class GameManager : MonoBehaviourPunCallbacks
     public void ShowGameOver(string message)
     {
         Debug.Log("Game Over: " + message);
+        if (messageText != null && messageText.text == StarvedWaiting) messageText.text = string.Empty;
 
         int mode = GS.Instance != null ? GS.Instance.currentGameMode : 0;
         bool isQuickSurvivalist = mode == 0;
@@ -1347,7 +1568,7 @@ public class GameManager : MonoBehaviourPunCallbacks
     {
         if (ScoreManager.Instance != null && GS.Instance != null)
         {
-            ScoreManager.Instance.ShowScoreScreen(GS.Instance.playerScores);
+            ScoreManager.Instance.ShowScoreScreen(MatchSession.PresentScores());
         }
     }
 
@@ -1425,7 +1646,7 @@ public class GameManager : MonoBehaviourPunCallbacks
         winnerScore = -1;
         int playersOnTop = 0;
 
-        foreach (var kvp in GS.Instance.playerScores)
+        foreach (var kvp in MatchSession.PresentScores())
         {
             if (kvp.Value > winnerScore)
             {
@@ -1453,7 +1674,7 @@ public class GameManager : MonoBehaviourPunCallbacks
         {
             List<string> tied = new List<string>();
             int top = winnerScore;
-            foreach (var kvp in GS.Instance.playerScores)
+            foreach (var kvp in MatchSession.PresentScores())
             {
                 if (kvp.Value == top) tied.Add(kvp.Key);
             }
@@ -2082,6 +2303,10 @@ public class GameManager : MonoBehaviourPunCallbacks
                 CustomNetworkManager.Instence.LoadPlaySceneForAll();
             }
         }
+        else if (PhotonNetwork.InRoom && HandRestartToHost())
+        {
+            return;
+        }
         else if (PhotonNetwork.InRoom)
         {
             // Call RPC on GameManager's PhotonView to reset all clients
@@ -2102,6 +2327,33 @@ public class GameManager : MonoBehaviourPunCallbacks
         {
             Debug.LogError("❌ Cannot play again - not in a room!");
         }
+    }
+
+    private bool restartHandedToMe;
+
+    /// <summary>
+    /// The master role moves to the fisherman during a round. Before the next round loads it goes
+    /// back to the room's host, who then does the reload. Without this a client who had been the
+    /// fisherman kept running the room in the next round (worms, golden fish, junk).
+    /// </summary>
+    private bool HandRestartToHost()
+    {
+        if (!PhotonNetwork.IsMasterClient || MatchSession.IsHost(PhotonNetwork.LocalPlayer)) return false;
+        Player host = MatchSession.FindPlayerBySid(MatchSession.HostSid);
+        if (host == null) return false;
+
+        Debug.Log($"[Host] Giving the master role back to the host ({host.NickName}) for the next round.");
+        photonView.RPC(nameof(RestartHandedToHostRPC), host);
+        PhotonNetwork.SendAllOutgoingCommands();
+        PhotonNetwork.SetMasterClient(host);
+        return true;
+    }
+
+    [PunRPC]
+    private void RestartHandedToHostRPC()
+    {
+        if (PhotonNetwork.IsMasterClient) ProcessRestart();
+        else restartHandedToMe = true; // OnMasterClientSwitched carries on
     }
 
     [PunRPC]
@@ -2142,6 +2394,13 @@ public class GameManager : MonoBehaviourPunCallbacks
         {
             // This client is now the master client
             Debug.Log("I am now the Master Client!");
+
+            if (restartHandedToMe)
+            {
+                restartHandedToMe = false;
+                ProcessRestart();
+                return;
+            }
 
             // Check if we were waiting for host restoration
             if (isRestoringHost)
@@ -2198,6 +2457,7 @@ public class GameManager : MonoBehaviourPunCallbacks
     public override void OnPlayerEnteredRoom(Player newPlayer)
     {
         Debug.Log("OnPlayerEnteredRoom Called");
+        NetworkMotion.ApplyRates();
         HandleEntrant(newPlayer);
         UpdateTablesUI();
     }
@@ -2215,6 +2475,7 @@ public class GameManager : MonoBehaviourPunCallbacks
     {
         Debug.Log("❌ Player Left Room: " + otherPlayer.NickName + " | ID: " + otherPlayer.ActorNumber + " | current Player = " + PhotonNetwork.CurrentRoom.PlayerCount);
 
+        NetworkMotion.ApplyRates();
         if (HandleLeaver(otherPlayer))
         {
             return; // the host left: everyone is going back to the main menu
@@ -2283,7 +2544,8 @@ public class GameManager : MonoBehaviourPunCallbacks
     {
         if (!GS.Instance.isLan)
         {
-            photonView.RPC(nameof(LessPlayerCount), RpcTarget.MasterClient);
+            // Everyone: whoever becomes the fisherman later must know this fish needs no catching.
+            photonView.RPC(nameof(LessPlayerCount), RpcTarget.All);
             PhotonNetwork.SendAllOutgoingCommands();
         }
     }

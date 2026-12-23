@@ -40,15 +40,27 @@ public class DashManager : MonoBehaviour
 
         StartCoroutine(FetchCoinsWhenReady());
 
-        if (GS.Instance.hostLeftMessagePending)
-        {
-            GS.Instance.hostLeftMessagePending = false;
-            StartCoroutine(ShowNotice(GS.Instance.hostLeftMessage));
-            GS.Instance.hostLeftMessage = "The host left the game.";
-        }
+        ShowPendingMessage();
+    }
+
+    /// <summary>Shows the message left for the main menu, if there is one and the menu is up.</summary>
+    public static void ShowPendingMessage()
+    {
+        if (Instance == null || GS.Instance == null || !GS.Instance.hostLeftMessagePending) return;
+        GS.Instance.hostLeftMessagePending = false;
+        ShowMessage(GS.Instance.hostLeftMessage);
+        GS.Instance.hostLeftMessage = "The host left the game.";
+    }
+
+    /// <summary>A short message over the menu that fades out by itself.</summary>
+    public static void ShowMessage(string message)
+    {
+        if (Instance != null && Instance.isActiveAndEnabled) Instance.StartCoroutine(Instance.ShowNotice(message));
     }
 
     /// <summary>A short message across the middle of the main menu that fades out by itself.</summary>
+    private GameObject notice;
+
     private IEnumerator ShowNotice(string message)
     {
         Canvas canvas = CoinText != null ? CoinText.GetComponentInParent<Canvas>() : FindAnyObjectByType<Canvas>();
@@ -57,7 +69,9 @@ public class DashManager : MonoBehaviour
             yield break;
         }
 
+        if (notice != null) Destroy(notice); // the newest message replaces the one before it
         GameObject go = new GameObject("Notice", typeof(RectTransform), typeof(CanvasGroup));
+        notice = go;
         RectTransform rect = (RectTransform)go.transform;
         rect.SetParent(canvas.rootCanvas.transform, false);
         rect.anchorMin = new Vector2(0.2f, 0.45f);
@@ -87,6 +101,7 @@ public class DashManager : MonoBehaviour
         yield return new WaitForSeconds(3.5f);
         for (float t = 0f; t < 1f; t += Time.unscaledDeltaTime)
         {
+            if (go == null) yield break;
             group.alpha = 1f - t;
             yield return null;
         }
@@ -103,11 +118,18 @@ public class DashManager : MonoBehaviour
                 yield return null; // wait to next frame
             }
 
-            PlayFabManager.Instance.GetCurrency(amount =>
-            {
-                CoinText.text = amount.ToString();
-            });
+            RefreshCoins();
         }
+    }
+
+    /// <summary>Reads the Worm Bank again and shows it.</summary>
+    public void RefreshCoins()
+    {
+        if (PlayFabManager.Instance == null || CoinText == null) return;
+        PlayFabManager.Instance.GetCurrency(amount =>
+        {
+            if (CoinText != null) CoinText.text = amount.ToString();
+        });
     }
     public void OnClickAction(string action)
     {

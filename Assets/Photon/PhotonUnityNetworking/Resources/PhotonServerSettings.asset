@@ -118,6 +118,16 @@ MonoBehaviour:
   - SettleAtRPC
   - SnagStopRPC
   - ReturnAllToLobbyRPC
+  - BeginFightRPC
+  - CheckAllStarvedRPC
+  - ClaimPickupRPC
+  - EndFightRPC
+  - FightRejectedRPC
+  - GoldenFishWonRPC
+  - MashFinishedRPC
+  - ReopenGoldenRoundRPC
+  - RestartHandedToHostRPC
+  - WormEatenRPC
   DisableAutoOpenWizard: 1
   ShowSettings: 1
   DevRegionSetOnce: 1

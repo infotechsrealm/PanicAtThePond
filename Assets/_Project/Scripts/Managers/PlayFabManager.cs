@@ -57,9 +57,66 @@ public class PlayFabManager : MonoBehaviour
         SyncLocalAchievements();
     }
 
+    public static readonly string[] AllAchievements = { "SOLO_ARTIST", "SURVIVOR", "EARTH_PRAISER", "WHAT_A_SNACK", "FISH_SLAYER", "WE_COME_IN_SWARMS", "GULPER" };
+
+    /// <summary>
+    /// Reset Player Progress, the PlayFab half: takes the Worm Bank to 0 and removes the saved
+    /// cosmetics and achievements of the account that is logged in here. The account itself and its
+    /// login stay. Calls back with null when everything went through, else with the reason.
+    /// </summary>
+    public void ResetSavedProgress(Action<string> done)
+    {
+        if (!IsLoggedIn)
+        {
+            done("not logged in to PlayFab");
+            return;
+        }
+
+        PlayFabClientAPI.GetUserInventory(new GetUserInventoryRequest(), inventory =>
+        {
+            int coins = 0;
+            if (inventory.VirtualCurrency != null) inventory.VirtualCurrency.TryGetValue("WC", out coins);
+            if (coins > 0) SubtractCurrency(coins, _ => RemoveSavedProgressKeys(done), done);
+            else RemoveSavedProgressKeys(done);
+        }, error => done(error.ErrorMessage));
+    }
+
+    private void RemoveSavedProgressKeys(Action<string> done)
+    {
+        PlayFabClientAPI.GetUserData(new GetUserDataRequest(), result =>
+        {
+            var keys = new List<string>();
+            if (result.Data != null)
+            {
+                foreach (string key in result.Data.Keys)
+                {
+                    if (key.StartsWith("Cosmetic_", StringComparison.Ordinal) || key.StartsWith("Achievement_", StringComparison.Ordinal)) keys.Add(key);
+                }
+            }
+            RemoveKeys(keys, done);
+        }, error => done(error.ErrorMessage));
+    }
+
+    /// <summary>PlayFab takes a limited number of keys per request, so they go in groups of 10.</summary>
+    private void RemoveKeys(List<string> keys, Action<string> done)
+    {
+        if (keys.Count == 0)
+        {
+            done(null);
+            return;
+        }
+
+        int count = Math.Min(10, keys.Count);
+        PlayFabClientAPI.UpdateUserData(new UpdateUserDataRequest { KeysToRemove = keys.GetRange(0, count) }, _ =>
+        {
+            keys.RemoveRange(0, count);
+            RemoveKeys(keys, done);
+        }, error => done(error.ErrorMessage));
+    }
+
     private void SyncLocalAchievements()
     {
-        string[] allAchievements = { "SOLO_ARTIST", "SURVIVOR", "EARTH_PRAISER", "WHAT_A_SNACK", "FISH_SLAYER", "WE_COME_IN_SWARMS", "GULPER" };
+        string[] allAchievements = AllAchievements;
         var dataToSync = new Dictionary<string, string>();
 
         foreach (var ach in allAchievements)

@@ -113,7 +113,16 @@ public class AchievementCellManager : MonoBehaviour, IPointerEnterHandler, IPoin
         else if (objectName.Contains("Gulper")) achievementId = "GULPER";
     }
 
-    private bool IsUnlocked()
+    /// <summary>The achievement this cell shows (worked out from its name if not set).</summary>
+    public string Id { get { ResolveAchievementId(); return achievementId; } }
+
+    /// <summary>What the tooltip says.</summary>
+    public string Info => info;
+
+    private bool IsUnlocked() => IsAchievementUnlocked(achievementId);
+
+    /// <summary>Unlocked in the save, or in Steam (which is then copied into the save).</summary>
+    public static bool IsAchievementUnlocked(string achievementId)
     {
         if (string.IsNullOrWhiteSpace(achievementId))
         {

@@ -49,8 +49,8 @@ public class SettingsMenu : MonoBehaviour
             lobbyButton.onClick.SetPersistentListenerState(i, UnityEngine.Events.UnityEventCallState.Off);
         }
         lobbyButton.onClick.AddListener(AskGotoLobby);
-        closeButton.onClick.AddListener(Quit);
-        modeButtonText.text = GS.Instance.isFullscreen ? "Windowed Mode" : "Fullscreen Mode";
+        closeButton.onClick.AddListener(InGame ? AskReturnToMenu : (UnityEngine.Events.UnityAction)Quit);
+        ShowScreenMode();
 
         // Set lobby button interactability based on whether player is Host
         UpdateLobbyButtonState();
@@ -77,6 +77,7 @@ public class SettingsMenu : MonoBehaviour
     {
         BackManager.EnsureInstance().RegisterScreen(backButton);
         ShowGameModeTitle();
+        LegacyTextSharpener.EnsureSceneTextIsSharp(); // in Play nothing else sharpens the menu texts
     }
 
     private Text gameModeTitle;
@@ -84,7 +85,7 @@ public class SettingsMenu : MonoBehaviour
     /// <summary>Client, Dec 21 (item 8): the in-game menu names the mode being played.</summary>
     private void ShowGameModeTitle()
     {
-        if (GS.Instance == null || UnityEngine.SceneManagement.SceneManager.GetActiveScene().name != "Play")
+        if (GS.Instance == null || !InGame)
         {
             return;
         }
@@ -212,7 +213,29 @@ public class SettingsMenu : MonoBehaviour
     public void ChangeMode()
     {
         GS.Instance.ChangeScreenMode();
+        ShowScreenMode();
+    }
+
+    /// <summary>The button names the mode it switches to; the title beside it never changes.</summary>
+    private void ShowScreenMode()
+    {
         modeButtonText.text = GS.Instance.isFullscreen ? "Windowed Mode" : "Fullscreen Mode";
+    }
+
+    private static bool InGame => UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "Play";
+
+    /// <summary>Client, 1.21: the in-game X goes back to the main menu; it no longer closes the game.</summary>
+    private void AskReturnToMenu()
+    {
+        if (!ConfirmPopup.Show(transform, "Do you wish to return to the menu?", ReturnToMenu))
+        {
+            ReturnToMenu();
+        }
+    }
+
+    private static void ReturnToMenu()
+    {
+        if (InGameMenu.Instance != null) InGameMenu.Instance.QuitToMainMenu();
     }
 
     public void GotoLobby()

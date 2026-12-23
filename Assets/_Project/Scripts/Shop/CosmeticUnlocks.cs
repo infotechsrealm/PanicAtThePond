@@ -62,6 +62,21 @@ public static class CosmeticUnlocks
         OnUnlocksChanged?.Invoke();
     }
 
+    /// <summary>Forgets every unlocked hat on this install (Reset Player Progress).</summary>
+    public static void ForgetAll()
+    {
+        ShopConfig config = ShopConfig.Load();
+        if (config != null)
+        {
+            foreach (ShopConfig.HatEntry hat in config.hats)
+            {
+                if (hat != null) PlayerPrefs.DeleteKey(LocalPrefPrefix + hat.id);
+            }
+        }
+        PlayerPrefs.Save();
+        OnUnlocksChanged?.Invoke();
+    }
+
     /// <summary>
     /// Pulls unlocks stored on PlayFab into the local cache (once per session) so purchases made
     /// on another install of the same account are honoured. Safe to call repeatedly.

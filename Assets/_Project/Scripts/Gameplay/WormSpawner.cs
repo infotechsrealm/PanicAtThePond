@@ -177,7 +177,7 @@ public class WormSpawner : MonoBehaviourPunCallbacks
         return Mathf.Clamp(spawnInterval, 0.25f, 60f);
     }
 
-    void SpawnGoldWorm()
+    public void SpawnGoldWorm()
     {
         int r = Random.Range(0, 2);
         float x = r == 0 ? -10f : 10f;

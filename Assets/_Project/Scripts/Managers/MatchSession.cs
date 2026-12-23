@@ -52,6 +52,9 @@ public static class MatchSession
     /// <summary>This player's identity: the Steam ID when Steam is running, else a per-install id.</summary>
     public static string MySid => BaseSid + SidSuffix;
 
+    /// <summary>The player themself, without the suffix a second copy on the same account gets.</summary>
+    public static string PlayerId => BaseSid;
+
     private static string BaseSid
     {
         get
@@ -296,6 +299,27 @@ public static class MatchSession
         }
 
         Set(new Hashtable { [ScoresKey] = scores, [NamesKey] = names });
+    }
+
+    /// <summary>
+    /// The match scores of the players who are in the room now. A player who left keeps their coins
+    /// for a rejoin, but has no chest and cannot win while away (client, 1.21).
+    /// </summary>
+    public static Dictionary<string, int> PresentScores()
+    {
+        Dictionary<string, int> present = new Dictionary<string, int>();
+        if (GS.Instance == null) return present;
+        bool online = !GS.Instance.isLan && PhotonNetwork.InRoom;
+        HashSet<string> here = new HashSet<string>();
+        if (online)
+        {
+            foreach (Player p in PhotonNetwork.PlayerList) here.Add(p.NickName);
+        }
+        foreach (KeyValuePair<string, int> kv in GS.Instance.playerScores)
+        {
+            if (!online || here.Contains(kv.Key)) present[kv.Key] = kv.Value;
+        }
+        return present;
     }
 
     /// <summary>

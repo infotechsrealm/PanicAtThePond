@@ -19,10 +19,12 @@ public class LegacyTextSharpener : MonoBehaviour
 
     private static TMP_FontAsset cachedFontAsset;
 
-    private Text sourceText;
-    private TextMeshProUGUI overlayText;
-    private float visibleAlpha = 1f;
-    private bool forceBold;
+    // Serialized so that Instantiate carries them over: the overlay of a cloned text then follows
+    // the clone. Unserialized, it kept showing the original's words for good.
+    [SerializeField] private Text sourceText;
+    [SerializeField] private TextMeshProUGUI overlayText;
+    [SerializeField] private float visibleAlpha = 1f;
+    [SerializeField] private bool forceBold;
 
     public static void EnsureSceneTextIsSharp()
     {

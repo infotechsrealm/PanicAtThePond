@@ -47,6 +47,11 @@ public class RoomTableManager : MonoBehaviourPunCallbacks
     {
         Debug.Log($"UpdateRoomTableUI Called - {CoustomeRoomManager.Instance.aliveRooms.Count} room(s) to draw into '{roomTablePanel.name}' (panel active: {roomTablePanel.gameObject.activeInHierarchy})");
 
+        // The list is redrawn whenever any room changes. Keep the player's pick: it used to be
+        // dropped, and Join then did nothing.
+        Text picked = CoustomeRoomManager.Instance.joinRoomName;
+        string pickedRoom = picked != null ? picked.text : null;
+
         // Clear old UI rows
         foreach (Transform child in roomTablePanel)
             Destroy(child.gameObject);
@@ -109,6 +114,8 @@ public class RoomTableManager : MonoBehaviourPunCallbacks
                 if (roomRow == null) Debug.LogWarning("[RegionIcon] RoomRowPrefab component is null!");
                 if (RegionManager.Instance == null) Debug.LogWarning("[RegionIcon] RegionManager.Instance is null! Make sure RegionManager GameObject exists in the scene.");
             }
+
+            if (roomRow != null && !string.IsNullOrEmpty(pickedRoom) && room.Name == pickedRoom) roomRow.SelectRoom();
 
             displayIndex++;
         }

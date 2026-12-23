@@ -2197,3 +2197,30 @@ host-as-fish Lobby -> host lobby with Debug Mode, client lobby on the other side
 "Plumick"/"Plumick 2", sids distinct, two chests on both sides. Editor: Debug pages 1-2, in-game controls,
 confirm popup, mode title, black hair + Chef Hat, bass over trout, junk bubbles. Release smoke: reaches Dash, no
 exceptions. NOT TESTED: real snag-at-mouth by hand (logic covered by the escape test only), LAN.
+
+## 34. Debug Update 1.21 + Unity 6.7 (2026-12-23)
+
+- **Unity 6000.7.0f1**, MCP plugin updated. Release builds now also emit `*_BackUpThisFolder_ButDontShipItWithYourGame`
+  (Burst debug data): leave it out of zips, like `*_DoNotShip`.
+- **Network:** `NetworkMotion` smoothing for fish/hook/golden fish; pickups are claimed at the master
+  (`ClaimPickupRPC`), so a worm or the golden fish goes to one player (golden race window 0.15 s).
+- **Fishing:** one line at a time (`FishermanController.castInProgress`/`LineOut`); a snag that is lost starts the
+  Spacebar battle for bass and trout; the master settles the battle (`MashFinishedRPC`). Pole clips per side.
+- **Starvation:** in the golden round only an all-starved pond ends the round. Nobody starves once a round is over
+  (`GameManager.RoundOver`).
+- **Steam invites** (`SteamInvites`): `+join_room NAME REGION`. Connect with `ConnectUsingSettings(settings)` and a
+  FixedRegion, never `ConnectToRegion` (no app id before the first connection). Send JoinRoom only in `JoinedLobby` /
+  `ConnectedToMasterServer`: Photon silently drops it while `JoiningLobby`, which made invites fail at random.
+- **Room list:** the selected row survives a list refresh (Join used to do nothing after one).
+- **Reset Player Progress** (`PlayerProgressReset`, `StreamingAssets/player_reset_allowlist.txt`).
+- **Junk bubbles:** the old effect was a flat surface ripple that never moved; now three round bubbles
+  (`Resources/SP_JunkBubble`, cut from the junk splash art) start at the junk's bottom edge and rise past it.
+- **Other:** per-player shop rotation, `LetterBlacklist`, Voyage lock icons, in-game X -> main menu, labels.
+
+TESTED (two or three built players, Photon, both sides): sync, golden race, rapid X/V from host and client, snag at
+depth and at the surface for bass and trout, trash carrying, starvation with 3 fish, chest leaver and late joiner, reset
+yes/no/forged, invites same region and cross region (6 of 6), reel boost, play again, fisherman quitting. Editor:
+debug pages, wardrobe labels, blacklist (0 of 300,000), shop per player (199 of 200 pairs differ). Release smoke: 0
+exceptions. EditMode 60/73 and PlayMode 0/3: the failures are the stale v1-art audits (see 28.6; the PlayMode ones
+were not compared with an older commit).
+NOT TESTED: the real Steam overlay invite (Steam not running here), the PlayFab half of the progress reset, LAN.

@@ -45,6 +45,7 @@ public class MashPhaseManager : MonoBehaviourPunCallbacks
         Debug.Log("CallMashPhaseRPC called with mashTimes: " + mashTimes);
         mashTime = mashTimes;
         active = true;
+        resultSent = false;
         if (mashPanel != null)
         {
             mashPanel.SetActive(true);
@@ -111,8 +112,45 @@ public class MashPhaseManager : MonoBehaviourPunCallbacks
         }
     }
 
+    /// <summary>Closes the Spacebar battle on this player without a result (the hook is gone).</summary>
+    public void Cancel()
+    {
+        if (!active) return;
+        active = false;
+        resultSent = false;
+        if (mashPanel != null) mashPanel.SetActive(false);
+    }
+
+    /// <summary>Fisherman's side: the fish he was fighting left the game.</summary>
+    public void EndForLeaver()
+    {
+        Cancel();
+        WormSpawner.Instance.canSpawn = true;
+        JunkSpawner.Instance.canSpawn = true;
+        if (FishermanController.Instance != null) FishermanController.Instance.isCanCast = true;
+    }
+
+    /// <summary>
+    /// Both players race to fill their own bar and could finish at the same moment; each then acted
+    /// on its own result (caught on one screen, escaped on the other). The master settles it: the
+    /// first result it hears is the one everybody gets.
+    /// </summary>
+    [PunRPC]
+    private void MashFinishedRPC(bool fisherManIsWin)
+    {
+        if (!PhotonNetwork.IsMasterClient || !active)
+        {
+            return;
+        }
+        photonView.RPC(nameof(EndMashPhase), RpcTarget.All, fisherManIsWin);
+        PhotonNetwork.SendAllOutgoingCommands();
+    }
+
+    private bool resultSent;
+
     public void StartMashPhase()
     {
+        resultSent = false;
         // 🔼 Base mash speed represents difficulty. Higher number = easier to catch because mashTimes will be bigger.
         // E.g., 30 = 3.33 per mash. 70 = 1.42 per mash.
         // We will make the mash speed LOWER to make it easier, wait:
@@ -225,13 +263,11 @@ public class MashPhaseManager : MonoBehaviourPunCallbacks
             }
             else
             {
-                if (PhotonNetwork.IsMasterClient)
+                if (!resultSent)
                 {
-                    photonView.RPC(nameof(EndMashPhase), RpcTarget.All, true);
-                }
-                else
-                {
-                    photonView.RPC(nameof(EndMashPhase), RpcTarget.All, false);
+                    resultSent = true;
+                    photonView.RPC(nameof(MashFinishedRPC), RpcTarget.MasterClient, PhotonNetwork.IsMasterClient);
+                    PhotonNetwork.SendAllOutgoingCommands();
                 }
             }
         }
@@ -285,7 +321,7 @@ public class MashPhaseManager : MonoBehaviourPunCallbacks
                 if (!GS.Instance.hooksEscaped.ContainsKey(myName)) GS.Instance.hooksEscaped[myName] = 0;
                 GS.Instance.hooksEscaped[myName]++;
 
-                HungerSystem.Instance.AddHunger(75f);
+                HungerSystem.Instance.AddHunger(HungerSystem.HookWormAmount);
                 HungerSystem.Instance.canDecrease =  GameManager.Instance.myFish.canMove = true;
                 GameManager.Instance.myFish.animator.SetBool("isFight", false);
                 GameManager.Instance.myFish.catchadeFish = false;
@@ -307,7 +343,7 @@ public class MashPhaseManager : MonoBehaviourPunCallbacks
         WormSpawner.Instance.canSpawn = true;
         JunkSpawner.Instance.canSpawn = true;
         FishermanController fishermanController =  FishermanController.Instance;
-        fishermanController.isCanCast = true; 
+        if (fishermanController != null) fishermanController.isCanCast = true;
         if (mashPanel != null) mashPanel.SetActive(false);
 
         if (fisherManIsWin)
@@ -331,8 +367,8 @@ public class MashPhaseManager : MonoBehaviourPunCallbacks
             if (PhotonNetwork.IsMasterClient)
             {
                 fishermanController.OnFightAnimation(false);
+                photonView.RPC(nameof(FindCatchadFish), RpcTarget.Others); // once, not once per player
             }
-            photonView.RPC(nameof(FindCatchadFish), RpcTarget.Others);
         }
         else
         {
@@ -341,7 +377,9 @@ public class MashPhaseManager : MonoBehaviourPunCallbacks
                 fishermanController.OnFightAnimation(false);
             }
 
-            if (GameManager.Instance.myFish)
+            // Only the fish that was in this battle. Every other player's fish used to get the
+            // escape bonus and a full hunger refill too.
+            if (GameManager.Instance.myFish && GameManager.Instance.myFish.catchadeFish)
             {
                 string myName = "Player";
                 if (GS.Instance != null && GS.Instance.isLan) myName = GS.Instance.nickName;
@@ -351,12 +389,12 @@ public class MashPhaseManager : MonoBehaviourPunCallbacks
 
                 GameManager.Instance.myFish.catchadeFish = false;
                 GameManager.Instance.myFish.OnFightEnded();
-                HungerSystem.Instance.AddHunger(75f);
+                HungerSystem.Instance.AddHunger(HungerSystem.HookWormAmount);
                 HungerSystem.Instance.canDecrease = GameManager.Instance.myFish.canMove = true;
                 GameManager.Instance.myFish.animator.SetBool("isFight", false);
-                Debug.Log("Fisherman won the mash phase! Caught fish.");
+                Debug.Log("[Hook] The fish won the Spacebar battle and escaped.");
+                GameManager.Instance.myFish.SendHookBack();
             }
-            Hook.Instance.CallRpcToReturnRod();
         }
 
         active = false;

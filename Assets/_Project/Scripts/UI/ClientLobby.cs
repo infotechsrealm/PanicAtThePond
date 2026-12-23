@@ -27,6 +27,7 @@ public class ClientLobby : MonoBehaviourPunCallbacks
         controlsButton.onClick.AddListener(onControlPressed);
         hintButton.onClick.AddListener(onHintPressed);
         pauseButton.onClick.AddListener(pause);
+        InviteFriendsButton.Create(hintButton, null);
     }
 
     public override void OnEnable()

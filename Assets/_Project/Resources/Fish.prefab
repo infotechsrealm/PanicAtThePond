@@ -17,13 +17,12 @@ GameObject:
   - component: {fileID: 2380206360767314909}
   - component: {fileID: 519989818497874024}
   - component: {fileID: 4756528664613300688}
-  - component: {fileID: 3983521642375418029}
-  - component: {fileID: 6243919060203346912}
   - component: {fileID: 4680880953149550502}
   - component: {fileID: 5819255810025213616}
   - component: {fileID: 4293829114574558687}
   - component: {fileID: 4414394857879967338}
   - component: {fileID: 1464069997954537503}
+  - component: {fileID: 7936942979175311439}
   m_Layer: 6
   m_Name: Fish
   m_TagString: Fish
@@ -180,8 +179,7 @@ MonoBehaviour:
   observableSearch: 2
   ObservedComponents:
   - {fileID: 4756528664613300688}
-  - {fileID: 3983521642375418029}
-  - {fileID: 6243919060203346912}
+  - {fileID: 7936942979175311439}
   sceneViewId: 0
   InstantiationId: 0
   isRuntimeInstantiated: 0
@@ -197,7 +195,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 08c248dc09ce10a4eab2b3bb41a5fd09, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  photonTransformViewClassic: {fileID: 3983521642375418029}
+  photonTransformViewClassic: {fileID: 0}
   fishController_Mirror: {fileID: 4680880953149550502}
   fishermanController: {fileID: 0}
   inputAction: {fileID: -948734162650360508, guid: 1a1049bb92f8b934dbc3f85e2bba46cf, type: 3}
@@ -397,55 +395,6 @@ MonoBehaviour:
   m_SynchronizeLayers:
   - SynchronizeType: 0
     LayerIndex: 0
---- !u!114 &3983521642375418029
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 677873120106729076}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8efc6b1d64977384eb3405357896c656, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  m_PositionModel:
-    SynchronizeEnabled: 1
-    TeleportEnabled: 1
-    TeleportIfDistanceGreaterThan: 1
-    InterpolateOption: 2
-    InterpolateMoveTowardsSpeed: 1
-    InterpolateLerpSpeed: 1
-    ExtrapolateOption: 2
-    ExtrapolateSpeed: 1
-    ExtrapolateIncludingRoundTripTime: 1
-    ExtrapolateNumberOfStoredPositions: 1
-  m_RotationModel:
-    SynchronizeEnabled: 1
-    InterpolateOption: 0
-    InterpolateRotateTowardsSpeed: 180
-    InterpolateLerpSpeed: 5
-  m_ScaleModel:
-    SynchronizeEnabled: 1
-    InterpolateOption: 0
-    InterpolateMoveTowardsSpeed: 1
-    InterpolateLerpSpeed: 0
---- !u!114 &6243919060203346912
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 677873120106729076}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 627855c7f81362d41938ffe0b1475957, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: 
-  m_SynchronizePosition: 1
-  m_SynchronizeRotation: 1
-  m_SynchronizeScale: 0
-  m_UseLocal: 0
 --- !u!114 &4680880953149550502
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -511,7 +460,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Mirror::Mirror.NetworkIdentity
   sceneId: 0
-  _assetId: 186000227
+  _assetId: 0
   serverOnly: 0
   visibility: 0
   hasSpawned: 0
@@ -565,6 +514,20 @@ MonoBehaviour:
   syncInterval: 0
   clientAuthority: 1
   animator: {fileID: 2380206360767314909}
+--- !u!114 &7936942979175311439
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 677873120106729076}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e2a1e7589d8c12149bea2952ca9b9538, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: PanicAtThePond::PanicAtThePond.Gameplay.NetworkMotion
+  syncScale: 1
+  snapDistance: 4
 --- !u!1 &2254478977046033369
 GameObject:
   m_ObjectHideFlags: 0

@@ -33,7 +33,7 @@ namespace PanicAtThePond.Testing
     /// <para>Command line:
     /// <c>-autotest host|client [-testroom NAME] [-testnick NAME] [-testtimeout SECONDS]</c></para>
     /// </remarks>
-    public sealed class AutoTestDirector : MonoBehaviour
+    public sealed partial class AutoTestDirector : MonoBehaviour
     {
         public const string Prefix = "[AUTOTEST]";
 
@@ -165,6 +165,8 @@ namespace PanicAtThePond.Testing
             rejoinAs = ReadArg("-testrejoinas");
             float.TryParse(ReadArg("-testdisband"), out disbandAfter);
             expectDisband = ReadFlag("-testexpectdisband");
+            check = (ReadArg("-testcheck") ?? string.Empty).Trim().ToLowerInvariant();
+            inviteFrom = ReadArg("-testinvite");
             if (ReadFlag("-testsamename")) nickName = "Plumick";
         }
 
@@ -313,6 +315,12 @@ namespace PanicAtThePond.Testing
 
             ReportRoomMembers();
 
+            if (check == "reset")
+            {
+                yield return ResetCheck();
+                yield break;
+            }
+
             if (disbandAfter > 0f)
             {
                 yield return new WaitForSeconds(disbandAfter);
@@ -347,7 +355,38 @@ namespace PanicAtThePond.Testing
                 yield return new WaitForSeconds(joinLate);
             }
 
-            yield return JoinRoomFromMenu(rooms, menu, true);
+            if (!string.IsNullOrEmpty(inviteFrom))
+            {
+                // -testinvitefrom REGION: the player already sits in another region's menu.
+                string startIn = ReadArg("-testinvitefrom");
+                if (!string.IsNullOrEmpty(startIn))
+                {
+                    if (PhotonNetwork.IsConnected) PhotonNetwork.Disconnect();
+                    yield return Step("disconnected", () => !PhotonNetwork.IsConnected);
+                    Photon.Realtime.AppSettings other = new Photon.Realtime.AppSettings();
+                    PhotonNetwork.PhotonServerSettings.AppSettings.CopyTo(other);
+                    other.FixedRegion = startIn;
+                    PhotonNetwork.ConnectUsingSettings(other);
+                    yield return Step($"in region {startIn}", () => PhotonNetwork.IsConnectedAndReady && PhotonNetwork.CloudRegion != null && PhotonNetwork.CloudRegion.StartsWith(startIn));
+                }
+                // What Steam hands over when the player accepts a friend's invite.
+                Log("STEP", $"accepting an invite: +join_room {roomName} {inviteFrom}");
+                SteamInvites.AcceptConnectString($"+join_room {roomName} {inviteFrom}");
+                yield return Step("in the friend's room", () => PhotonNetwork.InRoom && PhotonNetwork.CurrentRoom.Name == roomName);
+                yield return new WaitForSeconds(2f);
+                yield return Shot("invited");
+            }
+            else
+            {
+                yield return JoinRoomFromMenu(rooms, menu, true);
+            }
+
+            if (check == "reset")
+            {
+                yield return ResetCheck();
+                yield break;
+            }
+
             if (expectDisband)
             {
                 yield return Step("sent to the main menu when the host closed the lobby",
@@ -474,6 +513,8 @@ namespace PanicAtThePond.Testing
 
             ReportMatch("start");
 
+            yield return GoldenRoundChecks();
+
             if (!string.IsNullOrEmpty(goldCatcher) && FishermanController.Instance == null)
             {
                 yield return FishermanPhase();
@@ -483,6 +524,8 @@ namespace PanicAtThePond.Testing
             {
                 yield return HookTest();
             }
+
+            yield return FishermanRoundChecks();
 
             if (lobbyAfter > 0f && role == "host")
             {
@@ -938,7 +981,9 @@ namespace PanicAtThePond.Testing
                 {
                     // Park the body (not the mouth) just above the hook's point, in its way up.
                     Vector3 tip = hook.TipWorld;
-                    me.transform.position = new Vector3(tip.x + 0.25f * Mathf.Sign(me.transform.localScale.x), tip.y + 0.35f, 0f);
+                    Vector3 bodyOffset = me.GetComponent<SpriteRenderer>().bounds.center - me.transform.position;
+                    float above = ReadFlag("-testsnagtop") ? 50f : 0.5f; // 50: the fish's own clamp puts it at the surface
+                    me.transform.position = new Vector3(tip.x, tip.y + above, 0f) - new Vector3(bodyOffset.x, bodyOffset.y, 0f);
                     Log("STEP", $"fish parked over the hook point at {me.transform.position} (tip {tip})");
                     yield return Step("snagged by the rising hook", () => MiniGameManager.Instance.active && me.catchadeFish);
                     Log("MATCH", $"snag: minigame time limit {MiniGameManager.Instance.TimeLimit}s (snag timer {GS.Instance.scoreSystemSettings.GetSnagEscapeTimer()}s)");
@@ -1043,7 +1088,7 @@ namespace PanicAtThePond.Testing
         private IEnumerator Shot(string label)
         {
             string dir = System.IO.Path.Combine(
-                System.IO.Directory.GetCurrentDirectory(), "TestBuilds", "Logs", "shots");
+                System.IO.Directory.GetCurrentDirectory(), "TestBuilds", "Logs", ReadArg("-testshots") ?? "shots");
             try
             {
                 System.IO.Directory.CreateDirectory(dir);
@@ -1054,7 +1099,7 @@ namespace PanicAtThePond.Testing
                 yield break;
             }
 
-            string file = System.IO.Path.Combine(dir, $"{role}-{label}.png");
+            string file = System.IO.Path.Combine(dir, $"{(nickName == "AutoThird" ? "third" : role)}-{label}.png");
             if (System.IO.File.Exists(file))
             {
                 try { System.IO.File.Delete(file); } catch { }

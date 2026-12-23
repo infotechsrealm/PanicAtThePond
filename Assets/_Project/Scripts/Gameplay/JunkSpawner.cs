@@ -48,8 +48,6 @@ public class JunkSpawner : MonoBehaviour
         }
     }
 
-    [Tooltip("Animated bubble column shown on junk resting on the bottom (the fish bubble effect).")]
-    public GameObject junkBubblePrefab;
 
     private bool spawnLoopRunning;
 

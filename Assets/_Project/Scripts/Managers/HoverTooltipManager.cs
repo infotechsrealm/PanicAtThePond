@@ -1,6 +1,5 @@
 using UnityEngine;
 using UnityEngine.UI;
-using UnityEngine.SceneManagement;
 
 using PanicAtThePond.Controllers;
 using PanicAtThePond.Gameplay;
@@ -26,6 +25,15 @@ public class HoverTooltipManager : MonoBehaviour
     private Vector2 defaultSizeDelta;
     private Vector3 defaultLocalScale;
 
+    /// <summary>A hidden copy of the achievements tooltip for another screen (the Fish Voyage diagram).</summary>
+    public GameObject CopyTooltip(Transform parent, out Text label)
+    {
+        GameObject copy = Instantiate(tooltipObject, parent);
+        copy.SetActive(false);
+        label = copy.GetComponentInChildren<Text>(true);
+        return copy;
+    }
+
     void Awake()
     {
         instance = this;
@@ -49,18 +57,9 @@ public class HoverTooltipManager : MonoBehaviour
 
         if (info.Contains("Game Terms") || (target != null && target.name.ToLowerInvariant().Contains("mag")))
         {
-            if (SceneManager.GetActiveScene().name == "Dash")
-            {
-                rt.anchoredPosition = new Vector2(90f, -284.52f);
-                rt.sizeDelta = new Vector2(400f, 175.44f);
-                rt.localScale = new Vector3(1.593115f, 1.593115f, 1f);
-            }
-            else
-            {
-                rt.anchoredPosition = new Vector2(85f, -135f);
-                rt.sizeDelta = new Vector2(530f, 240f);
-                rt.localScale = new Vector3(0.7f, 0.7f, 0.43939f);
-            }
+            rt.anchoredPosition = new Vector2(90f, -284.52f);
+            rt.sizeDelta = new Vector2(400f, 175.44f);
+            rt.localScale = new Vector3(1.593115f, 1.593115f, 1f);
             
             tooltipText.text = "<b>Game Terms (Info Text)</b>\n\n<b>Gamemode</b>\nThe type of game you choose to play (e.g., Quick Cast, Deep Sea Fishing, Survival).\n\n<b>Match</b>\nA full play session of a selected gamemode, made up of multiple rounds. The match ends when the number of rounds have fully been played through.\n\n<b>Round</b>\nA single segment of gameplay within a match. Players compete in those rounds.";
             tooltipText.fontStyle = FontStyle.Normal;
@@ -92,18 +91,9 @@ public class HoverTooltipManager : MonoBehaviour
 
         if (info.Contains("Game Terms"))
         {
-            if (SceneManager.GetActiveScene().name == "Dash")
-            {
-                rt.anchoredPosition = new Vector2(90f, -284.52f);
-                rt.sizeDelta = new Vector2(400f, 175.44f);
-                rt.localScale = new Vector3(1.593115f, 1.593115f, 1f);
-            }
-            else
-            {
-                rt.anchoredPosition = new Vector2(85f, -135f);
-                rt.sizeDelta = new Vector2(530f, 240f);
-                rt.localScale = new Vector3(0.7f, 0.7f, 0.43939f);
-            }
+            rt.anchoredPosition = new Vector2(90f, -284.52f);
+            rt.sizeDelta = new Vector2(400f, 175.44f);
+            rt.localScale = new Vector3(1.593115f, 1.593115f, 1f);
             
             tooltipText.text = "<b>Game Terms (Info Text)</b>\n\n<b>Gamemode</b>\nThe type of game you choose to play (e.g., Quick Cast, Deep Sea Fishing, Survival).\n\n<b>Match</b>\nA full play session of a selected gamemode, made up of multiple rounds. The match ends when the number of rounds have fully been played through.\n\n<b>Round</b>\nA single segment of gameplay within a match. Players compete in those rounds.";
             tooltipText.fontStyle = FontStyle.Normal;

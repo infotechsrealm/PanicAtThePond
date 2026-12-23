@@ -102,7 +102,7 @@ public class JunkManager : MonoBehaviourPunCallbacks
         {
             bubbles.SetActive(resting);
         }
-        if (resting) KeepBubblesBehind();
+        if (resting) MoveBubbles(bobPhase);
     }
 
     /// <summary>Where this junk rests: its bottom edge on the sand under it (pond map), else the
@@ -139,43 +139,53 @@ public class JunkManager : MonoBehaviourPunCallbacks
         EnsureBubbles();
     }
 
-    /// <summary>The game's animated bubble column, small, rising from the junk.</summary>
+    private const int BubbleCount = 3;
+    private const float BubbleRiseSeconds = 2.4f;
+    private const float BubbleRiseAbove = 0.35f; // how far over the junk's top a bubble gets before it is gone
+    private SpriteRenderer[] bubbleRenderers;
+
+    /// <summary>Round bubbles that leave the bottom of the junk one after another (client, 1.21).</summary>
     private void EnsureBubbles()
     {
-        if (bubbles != null || JunkSpawner.Instance == null || JunkSpawner.Instance.junkBubblePrefab == null)
-        {
-            return;
-        }
+        Sprite sprite = bubbles == null ? Resources.Load<Sprite>("SP_JunkBubble") : null;
+        if (sprite == null) return;
 
-        bubbles = Instantiate(JunkSpawner.Instance.junkBubblePrefab, transform);
-        bubbles.name = "Junk Bubbles";
-        // Client, Dec 21 (item 13): the bubbles come from underneath the junk and rise past it,
-        // drawn behind it, as if air were escaping from under the boot or tire.
-        SpriteRenderer body = GetComponent<SpriteRenderer>();
-        Vector3 parentScale = transform.lossyScale;
-        float s = 0.22f;
-        bubbles.transform.localScale = new Vector3(s / Mathf.Max(0.01f, Mathf.Abs(parentScale.x)), s / Mathf.Max(0.01f, Mathf.Abs(parentScale.y)), 1f);
-        bubbles.transform.position = transform.position + new Vector3(0.05f, 0f, 0.01f);
-        bubbleRenderer = bubbles.GetComponent<SpriteRenderer>();
-        if (bubbleRenderer != null && body != null)
+        bubbles = new GameObject("Junk Bubbles");
+        bubbles.transform.SetParent(transform, false);
+        bubbleRenderers = new SpriteRenderer[BubbleCount];
+        for (int i = 0; i < BubbleCount; i++)
         {
-            // Start the column inside the junk's upper part so it rises out from behind it.
-            Bounds column = bubbleRenderer.bounds;
-            float startY = body.bounds.max.y - body.bounds.size.y * 0.35f;
-            bubbles.transform.position += new Vector3(0f, startY - column.min.y, 0f);
+            GameObject bubble = new GameObject("Bubble " + (i + 1));
+            bubble.transform.SetParent(bubbles.transform, false);
+            bubbleRenderers[i] = bubble.AddComponent<SpriteRenderer>();
+            bubbleRenderers[i].sprite = sprite;
         }
-        KeepBubblesBehind();
+        MoveBubbles(0f);
     }
 
-    private SpriteRenderer bubbleRenderer;
-
-    /// <summary>Bubbles always draw one step behind the junk, whatever order the junk has now.</summary>
-    private void KeepBubblesBehind()
+    /// <summary>
+    /// Every bubble starts at the junk's bottom edge, rises past it and fades out above it. Same
+    /// sorting order as the junk but a touch nearer, so it shows in front of the junk and still
+    /// behind the fish.
+    /// </summary>
+    private void MoveBubbles(float time)
     {
         SpriteRenderer body = GetComponent<SpriteRenderer>();
-        if (bubbleRenderer == null || body == null) return;
-        bubbleRenderer.sortingLayerID = body.sortingLayerID;
-        bubbleRenderer.sortingOrder = body.sortingOrder - 1;
+        if (body == null || bubbleRenderers == null) return;
+
+        Bounds junk = body.bounds;
+        for (int i = 0; i < bubbleRenderers.Length; i++)
+        {
+            SpriteRenderer bubble = bubbleRenderers[i];
+            float t = Mathf.Repeat(time / BubbleRiseSeconds + (float)i / bubbleRenderers.Length, 1f);
+            float x = junk.center.x + junk.extents.x * (0.7f * (i - 1)) + 0.03f * Mathf.Sin((t + i) * Mathf.PI * 4f);
+            float y = Mathf.Lerp(junk.min.y, junk.max.y + BubbleRiseAbove, t);
+            bubble.transform.position = new Vector3(x, y, transform.position.z - 0.01f);
+            bubble.transform.localScale = Vector3.one * Mathf.Lerp(0.6f, 1f, t);
+            bubble.color = new Color(1f, 1f, 1f, Mathf.Clamp01(t / 0.08f) * Mathf.Clamp01((1f - t) / 0.25f));
+            bubble.sortingLayerID = body.sortingLayerID;
+            bubble.sortingOrder = body.sortingOrder;
+        }
     }
 
     public void CallFreezeObjectRPC()

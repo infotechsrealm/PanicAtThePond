@@ -207,10 +207,10 @@ public class ShopManager : MonoBehaviour
     private List<Sprite> redHairHatPreviewSprites;
     private List<Sprite> blackHairHatPreviewSprites;
     private const string FishHatPreviewChildName = "Applied Fish Hat Cosmetic Preview";
-    private const string FishDisplayModeHat = "Hat";
+    private const string FishDisplayModeHat = "Hats";
     private const string FishDisplayModeSpecies = "Fish Species";
-    private const string FishermanDisplayModeHat = "Hat";
-    private const string FishermanDisplayModeHair = "Hair";
+    private const string FishermanDisplayModeHat = "Hats";
+    private const string FishermanDisplayModeHair = "Hairstyles";
     private const string FishermanHeadphonePreviewResourcePath = "ShopUI/Fisherman Preview/Fishermna headphone hat";
     private static readonly Color SelectedCellOutlineColor = new Color(0.12f, 0.55f, 1f, 1f);
     private static readonly Vector2 SelectedCellOutlineDistance = new Vector2(3f, -3f);

@@ -3,9 +3,7 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// Serializable snapshot of the current Sal-T shop rotation. Produced by the authority
-/// (host/master client) from shop_config.json and shipped to clients as JSON — clients render
-/// exactly this payload and never derive prices or item picks locally.
+/// This player's current Sal-T shop rotation, resolved from shop_config.json.
 /// </summary>
 using PanicAtThePond.Managers;
 using PanicAtThePond.Controllers;
@@ -82,9 +80,8 @@ public class SaltShopState
 /// 24-hour window: N random hats from the rotation pool, locked for the whole window.
 ///
 /// The pick is seeded by the UTC window index (unix-time / interval) + a salt from the JSON, so
-/// every authority computes the identical rotation for the same real-world day. In a multiplayer
-/// session the host/master broadcasts its resolved state and clients display only that payload;
-/// offline the same deterministic pick keeps the shop consistent with what servers show.
+/// a player's rotation is the same all day. The player's own ID is part of the seed, so every player
+/// has a different shop (client, 1.21); nothing about it is sent over the network.
 /// </summary>
 public static class SaltShopService
 {
@@ -104,6 +101,10 @@ public static class SaltShopService
     {
         get
         {
+            if (roomInterval >= 1.0)
+            {
+                return roomInterval;
+            }
             double overrideSeconds = PlayerPrefs.GetFloat(IntervalOverridePref, 0f);
             if (overrideSeconds >= 1.0)
             {
@@ -139,10 +140,51 @@ public static class SaltShopService
         OnRotationSettingsChanged?.Invoke();
     }
 
+    // The room host's Debug Mode clock, so a shortened rotation can be tested by the whole lobby.
+    // Only the clock is shared: every player still gets their own hats.
+    private static double roomInterval;
+    private static long roomAnchorTicks;
+
+    /// <summary>This install's rotation clock as "seconds|anchor", for the room host to share.</summary>
+    public static string LocalClock => IntervalSeconds.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + "|" + Anchor.Ticks;
+
+    /// <summary>Follow the host's rotation clock while in their room; null goes back to our own.</summary>
+    public static void SetRoomClock(string clock)
+    {
+        roomInterval = 0;
+        string[] parts = (clock ?? string.Empty).Split('|');
+        if (parts.Length == 2
+            && double.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double seconds)
+            && long.TryParse(parts[1], out long ticks) && seconds >= 1.0 && ticks >= UnixEpochUtc.Ticks && ticks <= DateTime.UtcNow.AddDays(1).Ticks)
+        {
+            roomInterval = seconds;
+            roomAnchorTicks = ticks;
+        }
+    }
+
+    /// <summary>
+    /// A number that stays the same for this player and differs between players (client, 1.21:
+    /// every player gets their own shop). string.GetHashCode is not stable between runs, so this
+    /// is FNV-1a over the player's Steam ID (or install ID).
+    /// </summary>
+    public static int PlayerSeed(string playerId)
+    {
+        uint hash = 2166136261;
+        foreach (char c in playerId ?? string.Empty)
+        {
+            hash = unchecked((hash ^ c) * 16777619);
+        }
+        return unchecked((int)hash);
+    }
+
     private static DateTime Anchor
     {
         get
         {
+            if (roomInterval >= 1.0)
+            {
+                return new DateTime(roomAnchorTicks, DateTimeKind.Utc);
+            }
             string raw = PlayerPrefs.GetString(AnchorPref, string.Empty);
             return long.TryParse(raw, out long ticks) && ticks > 0 ? new DateTime(ticks, DateTimeKind.Utc) : UnixEpochUtc;
         }
@@ -172,10 +214,12 @@ public static class SaltShopService
     /// drawn by spawn weight, without repeats. Owned hats stay in the draw (they show as
     /// "Already Owned"), and buying a hat does not change the window's picks.
     ///
-    /// The draw is seeded by the window, so every authority computes the same shop for the same
-    /// window, and the host's result is what the room sees.
+    /// The draw is seeded by the window and the player, so each player has their own shop and sees
+    /// the same one again after a restart (client, 1.21).
     /// </summary>
-    public static SaltShopState ResolveCurrentShop(DateTime utcNow)
+    public static SaltShopState ResolveCurrentShop(DateTime utcNow) => ResolveCurrentShop(utcNow, MatchSession.PlayerId);
+
+    public static SaltShopState ResolveCurrentShop(DateTime utcNow, string playerId)
     {
         ShopConfig config = ShopConfig.Load();
         if (config == null)
@@ -200,7 +244,7 @@ public static class SaltShopService
             }
         }
 
-        int seed = unchecked((int)(windowIndex * 31 + config.rotationSeedSalt + anchor.Ticks % 100003));
+        int seed = unchecked((int)(windowIndex * 31 + config.rotationSeedSalt + anchor.Ticks % 100003) ^ PlayerSeed(playerId));
         System.Random rng = new System.Random(seed);
 
         SaltShopState state = new SaltShopState

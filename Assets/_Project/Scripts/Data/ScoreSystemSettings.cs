@@ -19,14 +19,15 @@ public class ScoreSystemSettings
     public const int DefaultFishWinPoints = 10;
     public const int DefaultFishEatWormPoints = 1;
     public const int DefaultFishSurvivePoints = 5;
-    public const int DefaultGoldenFishBonusPoints = 0;
+    public const int DefaultGoldenFishBonusPoints = 3;
     public const float DefaultSpacebarJamMin = 30f;
     public const float DefaultSpacebarJamMax = 70f;
-    public const float DefaultFishTimerSeconds = 3f;
-    public const float DefaultHungerWormRateAmount = 15f;
-    public const float DefaultHungerDepletionRate = 1f;
+    public const float DefaultFishTimerSeconds = 2.5f;
+    public const float DefaultHungerWormRateAmount = 5f;
+    public const float DefaultHookWormHunger = 15f;
+    public const float DefaultHungerDepletionRate = 2f;
     public const float DefaultBassSpeed = 3f;
-    public const float DefaultTroutSpeed = 3f;
+    public const float DefaultTroutSpeed = 3.3f;
     public const float DefaultGoldenFishSpeed = 3f;
     public const float DefaultWormSpawnRate = 5f;
     public const int DefaultWormsPerPlayer = 3;
@@ -49,6 +50,7 @@ public class ScoreSystemSettings
     public const string SpacebarJamMaxKey = "ss_mash_max";
     public const string FishTimerSecondsKey = "ss_fish_timer";
     public const string HungerWormRateKey = "ss_hunger_worm";
+    public const string HookWormHungerKey = "ss_hook_worm";
     public const string HungerDepletionRateKey = "ss_hunger_depletion";
     public const string BassSpeedKey = "ss_bass_speed";
     public const string GoldenFishSpeedKey = "ss_golden_speed";
@@ -74,6 +76,7 @@ public class ScoreSystemSettings
     public string spacebarJamMax = DefaultSpacebarJamMax.ToString();
     public string fishTimerSeconds = DefaultFishTimerSeconds.ToString();
     public string hungerWormRateAmount = DefaultHungerWormRateAmount.ToString();
+    public string hookWormHunger = DefaultHookWormHunger.ToString();
     public string hungerDepletionRate = DefaultHungerDepletionRate.ToString();
     public string bassSpeed = DefaultBassSpeed.ToString();
     public string goldenFishSpeed = DefaultGoldenFishSpeed.ToString();
@@ -101,6 +104,7 @@ public class ScoreSystemSettings
         spacebarJamMax = DefaultSpacebarJamMax.ToString();
         fishTimerSeconds = DefaultFishTimerSeconds.ToString();
         hungerWormRateAmount = DefaultHungerWormRateAmount.ToString();
+        hookWormHunger = DefaultHookWormHunger.ToString();
         hungerDepletionRate = DefaultHungerDepletionRate.ToString();
         bassSpeed = DefaultBassSpeed.ToString();
         goldenFishSpeed = DefaultGoldenFishSpeed.ToString();
@@ -129,6 +133,7 @@ public class ScoreSystemSettings
         spacebarJamMax = DefaultIfBlank(spacebarJamMax, DefaultSpacebarJamMax.ToString());
         fishTimerSeconds = DefaultIfBlank(fishTimerSeconds, DefaultFishTimerSeconds.ToString());
         hungerWormRateAmount = DefaultIfBlank(hungerWormRateAmount, DefaultHungerWormRateAmount.ToString());
+        hookWormHunger = DefaultIfBlank(hookWormHunger, DefaultHookWormHunger.ToString());
         hungerDepletionRate = DefaultIfBlank(hungerDepletionRate, DefaultHungerDepletionRate.ToString());
         bassSpeed = DefaultIfBlank(bassSpeed, DefaultBassSpeed.ToString());
         goldenFishSpeed = DefaultIfBlank(goldenFishSpeed, DefaultGoldenFishSpeed.ToString());
@@ -163,6 +168,7 @@ public class ScoreSystemSettings
         spacebarJamMax = other.spacebarJamMax ?? string.Empty;
         fishTimerSeconds = other.fishTimerSeconds ?? string.Empty;
         hungerWormRateAmount = other.hungerWormRateAmount ?? string.Empty;
+        hookWormHunger = other.hookWormHunger ?? string.Empty;
         hungerDepletionRate = other.hungerDepletionRate ?? string.Empty;
         bassSpeed = other.bassSpeed ?? string.Empty;
         goldenFishSpeed = other.goldenFishSpeed ?? string.Empty;
@@ -193,6 +199,7 @@ public class ScoreSystemSettings
             [SpacebarJamMaxKey] = spacebarJamMax ?? string.Empty,
             [FishTimerSecondsKey] = fishTimerSeconds ?? string.Empty,
             [HungerWormRateKey] = hungerWormRateAmount ?? string.Empty,
+            [HookWormHungerKey] = hookWormHunger ?? string.Empty,
             [HungerDepletionRateKey] = hungerDepletionRate ?? string.Empty,
             [BassSpeedKey] = bassSpeed ?? string.Empty,
             [GoldenFishSpeedKey] = goldenFishSpeed ?? string.Empty,
@@ -227,6 +234,7 @@ public class ScoreSystemSettings
         spacebarJamMax = GetStringValue(properties, SpacebarJamMaxKey, DefaultSpacebarJamMax.ToString());
         fishTimerSeconds = GetStringValue(properties, FishTimerSecondsKey, DefaultFishTimerSeconds.ToString());
         hungerWormRateAmount = GetStringValue(properties, HungerWormRateKey, DefaultHungerWormRateAmount.ToString());
+        hookWormHunger = GetStringValue(properties, HookWormHungerKey, DefaultHookWormHunger.ToString());
         hungerDepletionRate = GetStringValue(properties, HungerDepletionRateKey, DefaultHungerDepletionRate.ToString());
         bassSpeed = GetStringValue(properties, BassSpeedKey, DefaultBassSpeed.ToString());
         goldenFishSpeed = GetStringValue(properties, GoldenFishSpeedKey, DefaultGoldenFishSpeed.ToString());
@@ -293,6 +301,9 @@ public class ScoreSystemSettings
     {
         return ParseFloatOrDefault(hungerWormRateAmount, DefaultHungerWormRateAmount, 0f, 100f);
     }
+
+    /// <summary>Hunger restored by the bait on a fishing hook (separate from free worms).</summary>
+    public float GetHookWormHunger() => ParseFloatOrDefault(hookWormHunger, DefaultHookWormHunger, 0f, 100f);
 
     public float GetFishTimerSeconds()
     {

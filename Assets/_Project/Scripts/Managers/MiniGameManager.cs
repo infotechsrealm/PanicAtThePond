@@ -51,7 +51,11 @@ public class MiniGameManager : MonoBehaviourPunCallbacks
             return; // already running: a second start would restart the timer (seen as a double minigame)
         }
 
-        FishermanController.Instance.isCasting = HungerSystem.Instance.canDecrease =  FishController.Instance.canMove = false;
+        HungerSystem.Instance.canDecrease = false;
+        if (FishermanController.Instance != null) FishermanController.Instance.isCasting = false;
+        // This player's own fish. FishController.Instance is whichever fish was created first, which
+        // on a client was often somebody else's.
+        if (GameManager.Instance.myFish != null) GameManager.Instance.myFish.canMove = false;
 
         active = true;
         progress = 0;
@@ -63,13 +67,7 @@ public class MiniGameManager : MonoBehaviourPunCallbacks
             timeLimit = overrideSeconds;
         }
 
-        // Random sequence A–Z
-        currentSequence = "";
-        for (int i = 0; i < 3; i++)  // length 3
-        {
-            char randomChar = (char)('A' + Random.Range(0, 26));
-            currentSequence += randomChar;
-        }
+        currentSequence = LetterBlacklist.RandomSequence(3);
 
         // show UI
         miniGamePanel.transform.localScale = Vector3.one;
@@ -139,12 +137,21 @@ public class MiniGameManager : MonoBehaviourPunCallbacks
             Fail();
     }
 
+    /// <summary>Closes the escape keys without a result (the hook is gone).</summary>
+    public void Cancel()
+    {
+        if (!active) return;
+        active = false;
+        miniGamePanel.transform.localScale = Vector3.zero;
+        if (timerText != null) timerText.text = "";
+    }
+
     void Success()
     {
         Debug.Log("Mini-game Success! Fish escaped with worm!");
 
         HungerSystem.Instance.canDecrease = GameManager.Instance.myFish.canMove = true;
-        HungerSystem.Instance.AddHunger(75f);
+        HungerSystem.Instance.AddHunger(HungerSystem.HookWormAmount);
         GameManager.Instance.myFish.animator.SetBool("isFight", false);
         active = false;
         miniGamePanel.transform.localScale = Vector3.zero;
@@ -159,7 +166,7 @@ public class MiniGameManager : MonoBehaviourPunCallbacks
         }
         else
         {
-            Hook.Instance.CallRpcToReturnRod();
+            GameManager.Instance.myFish.SendHookBack();
         }
         if (timerText != null) timerText.text = "";
     }

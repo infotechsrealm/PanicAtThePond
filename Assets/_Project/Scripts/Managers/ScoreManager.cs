@@ -123,9 +123,16 @@ public class ScoreManager : MonoBehaviourPunCallbacks
     private Coroutine fadeRoutine;
 
     // Last laid-out slots, so a match result can pull the winner's chest from where it stands.
-    private readonly List<string> slotNames = new List<string>();
-    private Vector2[] slotStarts = new Vector2[0];
-    private float[] slotRise = new float[0];
+    private readonly List<Slot> slots = new List<Slot>();
+
+    private sealed class Slot
+    {
+        public string name;
+        public GameObject wrapper;
+        public Vector2 start;
+        public float fromRise, rise, shownRise;
+        public int fromScore, toScore, shownScore;
+    }
 
     private void StartFadeIn()
     {
@@ -173,51 +180,18 @@ public class ScoreManager : MonoBehaviourPunCallbacks
         int leaderScore = 0;
         foreach (var kvp in scores) leaderScore = Mathf.Max(leaderScore, kvp.Value);
 
-        slotNames.Clear();
-        foreach (var kvp in scores)
+        BuildSlots(scores);
+        foreach (Slot s in slots)
         {
-            if (slotNames.Count >= playerWrappers.Length) break;
-            slotNames.Add(kvp.Key);
-        }
-
-        int slotCount = slotNames.Count;
-        slotStarts = CalculateWrapperStartPositions(slotCount);
-        slotRise = new float[slotCount];
-        float[] fromRise = new float[slotCount];
-        int[] fromScore = new int[slotCount];
-        int[] toScore = new int[slotCount];
-
-        for (int i = 0; i < slotCount; i++)
-        {
-            string name = slotNames[i];
-            toScore[i] = scores[name];
+            s.toScore = scores[s.name];
             // Carry on from where this chest was left last round (Deep Sea Fishing); the first
             // round, and Quick Cast, start at the bottom.
-            float fromFraction = GS.Instance != null && GS.Instance.chestHeights.TryGetValue(name, out float f) ? f : 0f;
-            fromScore[i] = GS.Instance != null && GS.Instance.chestScores.TryGetValue(name, out int sc) ? sc : 0;
-            fromRise[i] = fromFraction * maxHeight;
-            slotRise[i] = TargetFraction(toScore[i], leaderScore) * maxHeight;
-        }
-
-        // Place every chest at its starting point before anything is drawn.
-        for (int i = 0; i < playerWrappers.Length; i++)
-        {
-            GameObject wrapper = playerWrappers[i];
-            if (wrapper == null) continue;
-            if (i >= slotCount)
-            {
-                wrapper.SetActive(false);
-                continue;
-            }
-
-            ResetWrapperChildOffset(wrapper);
-            SetChest(i, fromRise[i], fromScore[i]);
-            foreach (TextMeshProUGUI t in wrapper.GetComponentsInChildren<TextMeshProUGUI>(true))
-            {
-                if (t.gameObject.name.Contains(SceneObjectNames.ScoreRowNameLabel)) t.text = slotNames[i];
-            }
-
-            wrapper.SetActive(true);
+            float fromFraction = GS.Instance != null && GS.Instance.chestHeights.TryGetValue(s.name, out float f) ? f : 0f;
+            s.fromScore = GS.Instance != null && GS.Instance.chestScores.TryGetValue(s.name, out int sc) ? sc : 0;
+            s.fromRise = fromFraction * maxHeight;
+            s.rise = TargetFraction(s.toScore, leaderScore) * maxHeight;
+            SetChest(s, s.fromRise, s.fromScore);
+            s.wrapper.SetActive(true);
         }
 
         float elapsed = 0f;
@@ -227,22 +201,22 @@ public class ScoreManager : MonoBehaviourPunCallbacks
             float tRaw = Mathf.Clamp01(elapsed / animationDuration);
             float tSmooth = tRaw * tRaw * tRaw * (tRaw * (tRaw * 6f - 15f) + 10f);
             float tEased = riseCurve != null ? riseCurve.Evaluate(tSmooth) : tSmooth;
-            for (int i = 0; i < slotCount; i++)
+            foreach (Slot s in slots)
             {
-                SetChest(i, Mathf.Lerp(fromRise[i], slotRise[i], tEased),
-                    Mathf.RoundToInt(Mathf.Lerp(fromScore[i], toScore[i], tEased)));
+                SetChest(s, Mathf.Lerp(s.fromRise, s.rise, tEased),
+                    Mathf.RoundToInt(Mathf.Lerp(s.fromScore, s.toScore, tEased)));
             }
 
             yield return null;
         }
 
-        for (int i = 0; i < slotCount; i++)
+        foreach (Slot s in slots)
         {
-            SetChest(i, slotRise[i], toScore[i]);
+            SetChest(s, s.rise, s.toScore);
             if (GS.Instance != null)
             {
-                GS.Instance.chestHeights[slotNames[i]] = maxHeight > 0f ? slotRise[i] / maxHeight : 0f;
-                GS.Instance.chestScores[slotNames[i]] = toScore[i];
+                GS.Instance.chestHeights[s.name] = maxHeight > 0f ? s.rise / maxHeight : 0f;
+                GS.Instance.chestScores[s.name] = s.toScore;
             }
         }
 
@@ -251,13 +225,89 @@ public class ScoreManager : MonoBehaviourPunCallbacks
         OnScoreScreenComplete();
     }
 
-    private void SetChest(int slot, float rise, int shownScore)
+    /// <summary>One chest per player, evenly spaced. Every other wrapper is switched off.</summary>
+    private void BuildSlots(Dictionary<string, int> scores)
     {
-        GameObject wrapper = playerWrappers[slot];
-        RectTransform wrapperRT = GetWrapperRect(wrapper);
-        if (wrapperRT != null && slot < slotStarts.Length)
+        if (spacingRoutine != null)
         {
-            wrapperRT.anchoredPosition = new Vector2(slotStarts[slot].x, slotStarts[slot].y + rise);
+            StopCoroutine(spacingRoutine);
+            spacingRoutine = null;
+        }
+
+        slots.Clear();
+        foreach (var kvp in scores)
+        {
+            if (slots.Count >= playerWrappers.Length) break;
+            GameObject wrapper = playerWrappers[slots.Count];
+            slots.Add(new Slot { name = kvp.Key, wrapper = wrapper });
+            ResetWrapperChildOffset(wrapper);
+            foreach (TextMeshProUGUI t in wrapper.GetComponentsInChildren<TextMeshProUGUI>(true))
+            {
+                if (t.gameObject.name.Contains(SceneObjectNames.ScoreRowNameLabel)) t.text = kvp.Key;
+            }
+        }
+
+        Vector2[] starts = CalculateWrapperStartPositions(slots.Count);
+        for (int i = 0; i < slots.Count; i++) slots[i].start = starts[i];
+        for (int i = slots.Count; i < playerWrappers.Length; i++)
+        {
+            if (playerWrappers[i] != null) playerWrappers[i].SetActive(false);
+        }
+    }
+
+    /// <summary>Seconds the remaining chests take to slide to their new places.</summary>
+    public const float RespaceSeconds = 0.5f;
+
+    private Coroutine spacingRoutine;
+
+    /// <summary>
+    /// A player left while the chests are up (client, 1.21): their chest goes and the others spread
+    /// evenly again, while they keep rising.
+    /// </summary>
+    public void RemovePlayerChest(string playerName)
+    {
+        Slot gone = slots.Find(s => s.name == playerName);
+        if (gone == null || scoreScreen == null || !scoreScreen.activeInHierarchy) return;
+
+        gone.wrapper.SetActive(false);
+        slots.Remove(gone);
+        Debug.Log($"[Chests] {playerName} left - {slots.Count} chests remain.");
+        if (spacingRoutine != null) StopCoroutine(spacingRoutine);
+        spacingRoutine = StartCoroutine(SpreadChests());
+    }
+
+    private IEnumerator SpreadChests()
+    {
+        Vector2[] to = CalculateWrapperStartPositions(slots.Count);
+        Vector2[] from = new Vector2[slots.Count];
+        for (int i = 0; i < slots.Count; i++) from[i] = slots[i].start;
+
+        float t = 0f;
+        while (t < RespaceSeconds)
+        {
+            t += Time.deltaTime;
+            float k = Mathf.SmoothStep(0f, 1f, t / RespaceSeconds);
+            for (int i = 0; i < slots.Count; i++)
+            {
+                slots[i].start = Vector2.Lerp(from[i], to[i], k);
+                SetChest(slots[i], slots[i].shownRise, slots[i].shownScore);
+            }
+
+            yield return null;
+        }
+
+        spacingRoutine = null;
+    }
+
+    private void SetChest(Slot slot, float rise, int shownScore)
+    {
+        slot.shownRise = rise;
+        slot.shownScore = shownScore;
+        GameObject wrapper = slot.wrapper;
+        RectTransform wrapperRT = GetWrapperRect(wrapper);
+        if (wrapperRT != null)
+        {
+            wrapperRT.anchoredPosition = new Vector2(slot.start.x, slot.start.y + rise);
         }
 
         foreach (TextMeshProUGUI tx in wrapper.GetComponentsInChildren<TextMeshProUGUI>(true))
@@ -277,7 +327,7 @@ public class ScoreManager : MonoBehaviourPunCallbacks
             // This player's chests were still rising: finish them where they were heading.
             StopCoroutine(chestRoutine);
             chestRoutine = null;
-            for (int i = 0; i < slotNames.Count; i++) SetChest(i, slotRise[i], GS.Instance.playerScores.TryGetValue(slotNames[i], out int v) ? v : 0);
+            foreach (Slot s in slots) SetChest(s, s.rise, GS.Instance.playerScores.TryGetValue(s.name, out int v) ? v : 0);
         }
 
         StartCoroutine(PullWinnerOffThenShowWinner(winnerName, winnerScore));
@@ -288,7 +338,7 @@ public class ScoreManager : MonoBehaviourPunCallbacks
 
     private IEnumerator PullWinnerOffThenShowWinner(string winnerName, int winnerScore)
     {
-        bool screenUp = scoreScreen != null && scoreScreen.activeInHierarchy && slotNames.Count > 0;
+        bool screenUp = scoreScreen != null && scoreScreen.activeInHierarchy && slots.Count > 0;
         if (!screenUp)
         {
             // Coming back from the tiebreaker: lay the chests out where they were left.
@@ -296,13 +346,13 @@ public class ScoreManager : MonoBehaviourPunCallbacks
             yield return new WaitForSeconds(FadeInSeconds + 1f);
         }
 
-        int slot = slotNames.IndexOf(winnerName);
-        if (slot >= 0)
+        Slot slot = slots.Find(s => s.name == winnerName);
+        if (slot != null)
         {
-            RectTransform rt = GetWrapperRect(playerWrappers[slot]);
+            RectTransform rt = GetWrapperRect(slot.wrapper);
             RectTransform area = rt != null ? rt.parent as RectTransform : null;
-            float offscreen = slotRise[slot] + (area != null ? area.rect.height : 1000f) + maxHeight * 2f;
-            float from = slotRise[slot];
+            float from = slot.rise;
+            float offscreen = from + (area != null ? area.rect.height : 1000f) + maxHeight * 2f;
             float t = 0f;
             while (t < PullOffSeconds)
             {
@@ -327,30 +377,12 @@ public class ScoreManager : MonoBehaviourPunCallbacks
         Canvas.ForceUpdateCanvases();
         StartFadeIn();
 
-        slotNames.Clear();
-        foreach (var kvp in GS.Instance.playerScores)
+        BuildSlots(MatchSession.PresentScores());
+        foreach (Slot s in slots)
         {
-            if (slotNames.Count >= playerWrappers.Length) break;
-            slotNames.Add(kvp.Key);
-        }
-
-        slotStarts = CalculateWrapperStartPositions(slotNames.Count);
-        slotRise = new float[slotNames.Count];
-        for (int i = 0; i < playerWrappers.Length; i++)
-        {
-            GameObject wrapper = playerWrappers[i];
-            if (wrapper == null) continue;
-            if (i >= slotNames.Count) { wrapper.SetActive(false); continue; }
-            string name = slotNames[i];
-            slotRise[i] = (GS.Instance.chestHeights.TryGetValue(name, out float f) ? f : 0f) * maxHeight;
-            ResetWrapperChildOffset(wrapper);
-            SetChest(i, slotRise[i], GS.Instance.playerScores[name]);
-            foreach (TextMeshProUGUI t in wrapper.GetComponentsInChildren<TextMeshProUGUI>(true))
-            {
-                if (t.gameObject.name.Contains(SceneObjectNames.ScoreRowNameLabel)) t.text = name;
-            }
-
-            wrapper.SetActive(true);
+            s.rise = (GS.Instance.chestHeights.TryGetValue(s.name, out float f) ? f : 0f) * maxHeight;
+            SetChest(s, s.rise, GS.Instance.playerScores[s.name]);
+            s.wrapper.SetActive(true);
         }
     }
 

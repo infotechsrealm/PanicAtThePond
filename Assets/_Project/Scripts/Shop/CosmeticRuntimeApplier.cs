@@ -1731,6 +1731,18 @@ public class CosmeticRuntimeApplier : MonoBehaviour
         }
     }
 
+    /// <summary>Takes off every equipped cosmetic on this install (Reset Player Progress).</summary>
+    public static void ForgetSelections()
+    {
+        selectedFishHat = null;
+        selectedFishermanHat = null;
+        selectedFishermanHair = null;
+        PlayerPrefs.DeleteKey(SelectedFishHatPrefKey);
+        PlayerPrefs.DeleteKey(SelectedFishermanHatPrefKey);
+        PlayerPrefs.DeleteKey(SelectedFishermanHairPrefKey);
+        PlayerPrefs.Save();
+    }
+
     private static Sprite LoadSelectedSprite(string key)
     {
         if (!PlayerPrefs.HasKey(key))
