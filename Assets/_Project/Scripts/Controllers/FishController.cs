@@ -916,8 +916,7 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
             // A fish with trash in its mouth cannot eat a free-swimming worm.
             if (other.CompareTag("Worm") && carriedJunk == null)
             {
-                fishController_Mirror.Destroy_Mirror(other.gameObject);
-                EatWorm();
+                EatWormOnLan(other);
             }
 
             if (other.CompareTag("Junk") && carriedJunk == null && !catchadeFish)
@@ -938,11 +937,27 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
     /// <summary>A worm this fish is already touching when it drops its trash can be eaten at once.</summary>
     private void OnTriggerStay2D(Collider2D other)
     {
-        if (GS.Instance == null || GS.Instance.isLan || !photonView.IsMine || !other.CompareTag("Worm"))
+        if (GS.Instance == null || !other.CompareTag("Worm"))
         {
             return;
         }
-        TryClaim(other);
+        if (GS.Instance.isLan)
+        {
+            if (fishController_Mirror.isOwned && carriedJunk == null && !isDead && !isFisherMan && !onHook && canMove
+                && other.GetComponentInParent<Hook>() == null)
+            {
+                EatWormOnLan(other);
+            }
+            return;
+        }
+        if (photonView.IsMine) TryClaim(other);
+    }
+
+    private void EatWormOnLan(Collider2D worm)
+    {
+        worm.enabled = false; // the host removes it a moment later; it must not count twice until then
+        fishController_Mirror.Destroy_Mirror(worm.gameObject);
+        EatWorm();
     }
 
     // ---------- pickups, decided by the master (client, 1.21) ----------
@@ -1345,7 +1360,7 @@ public class FishController : MonoBehaviourPunCallbacks, IPunInstantiateMagicCal
 
     public void CollectCoin()
     {
-        if (SteamManager.Initialized)
+        if (GS.MayWriteSteamProgress)
         {
             // Update coin stats
             SteamUserStats.GetStat("LEVEL_01_COIN_COUNT", out CoinCount);

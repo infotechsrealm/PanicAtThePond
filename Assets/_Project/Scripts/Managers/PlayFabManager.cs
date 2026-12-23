@@ -32,8 +32,31 @@ public class PlayFabManager : MonoBehaviour
         }
     }
 
+    /// <summary>Test harness only: test players share this PC's account, so they may read it but never change it.</summary>
+    public static bool BlockWritesForTest;
+
+    /// <summary>Test harness only: log in as the Editor's player, which must already exist.</summary>
+    public static bool UseEditorAccountForTest;
+
+    /// <summary>Test harness only: this many login attempts fail first.</summary>
+    public static int FailLoginsForTest;
+
+    private const float FirstRetrySeconds = 5f;
+    private const float LongestRetrySeconds = 60f;
+    private float retrySeconds = FirstRetrySeconds;
+
+    /// <summary>Worm Coins earned while PlayFab could not be reached; paid in at the next chance.</summary>
+    public const string PendingCoinsPrefKey = "PendingWormCoins";
+
     public void Login()
     {
+        if (FailLoginsForTest > 0)
+        {
+            FailLoginsForTest--;
+            RetryLoginLater("failed on purpose (test)");
+            return;
+        }
+
         string customId = SystemInfo.deviceUniqueIdentifier;
         
         // If testing in the Unity Editor at the same time as a standalone build on the same PC, 
@@ -47,6 +70,11 @@ public class PlayFabManager : MonoBehaviour
             CustomId = customId,
             CreateAccount = true
         };
+        if (UseEditorAccountForTest)
+        {
+            request.CustomId = SystemInfo.deviceUniqueIdentifier + "_EDITOR";
+            request.CreateAccount = false;
+        }
         PlayFabClientAPI.LoginWithCustomID(request, OnLoginSuccess, OnLoginFailure);
     }
 
@@ -54,7 +82,37 @@ public class PlayFabManager : MonoBehaviour
     {
         Debug.Log("Successful PlayFab Login!");
         IsLoggedIn = true;
+        retrySeconds = FirstRetrySeconds;
         SyncLocalAchievements();
+        PayInPendingCoins();
+    }
+
+    private void PayInPendingCoins()
+    {
+        if (PlayerPrefs.GetInt(PendingCoinsPrefKey, 0) <= 0) return;
+        AddCurrency(0, _ =>
+        {
+            if (DashManager.Instance != null) DashManager.Instance.RefreshCoins();
+        });
+    }
+
+    private static void KeepForLater(int amount)
+    {
+        PlayerPrefs.SetInt(PendingCoinsPrefKey, PlayerPrefs.GetInt(PendingCoinsPrefKey, 0) + amount);
+        PlayerPrefs.Save();
+        Debug.Log($"[PlayFab] {amount} Worm Coins kept until PlayFab can be reached.");
+    }
+
+    /// <summary>
+    /// Login used to be tried once, at startup. One failure (no internet yet, or PlayFab busy) left
+    /// the whole session without shop and Worm Bank.
+    /// </summary>
+    private void RetryLoginLater(string reason)
+    {
+        Debug.LogWarning($"[PlayFab] Login {reason}; trying again in {retrySeconds:0} s.");
+        CancelInvoke(nameof(Login));
+        Invoke(nameof(Login), retrySeconds);
+        retrySeconds = Mathf.Min(retrySeconds * 2f, LongestRetrySeconds);
     }
 
     public static readonly string[] AllAchievements = { "SOLO_ARTIST", "SURVIVOR", "EARTH_PRAISER", "WHAT_A_SNACK", "FISH_SLAYER", "WE_COME_IN_SWARMS", "GULPER" };
@@ -116,6 +174,7 @@ public class PlayFabManager : MonoBehaviour
 
     private void SyncLocalAchievements()
     {
+        if (BlockWritesForTest) return;
         string[] allAchievements = AllAchievements;
         var dataToSync = new Dictionary<string, string>();
 
@@ -146,12 +205,28 @@ public class PlayFabManager : MonoBehaviour
 
     private void OnLoginFailure(PlayFabError error)
     {
-        Debug.LogWarning("Something went wrong with your PlayFab login API call.");
-        Debug.LogError(error.GenerateErrorReport());
+        RetryLoginLater("failed (" + error.GenerateErrorReport() + ")");
     }
 
     public void AddCurrency(int amount, Action<int> onSuccess = null)
     {
+        if (BlockWritesForTest)
+        {
+            Debug.Log($"[PlayFab] Test player: {amount} Worm Coins not paid in.");
+            return;
+        }
+
+        // Without this PlayFab throws, which also stopped whatever was adding the coins.
+        if (!IsLoggedIn)
+        {
+            if (amount > 0) KeepForLater(amount);
+            return;
+        }
+
+        amount += PlayerPrefs.GetInt(PendingCoinsPrefKey, 0);
+        PlayerPrefs.DeleteKey(PendingCoinsPrefKey);
+        if (amount <= 0) return;
+
         var request = new AddUserVirtualCurrencyRequest
         {
             VirtualCurrency = "WC",
@@ -165,11 +240,18 @@ public class PlayFabManager : MonoBehaviour
         }, error =>
         {
             Debug.LogError("Error awarding Worm Coins: " + error.GenerateErrorReport());
+            KeepForLater(amount);
         });
     }
 
     public void SubtractCurrency(int amount, Action<int> onSuccess = null, Action<string> onFailure = null)
     {
+        if (BlockWritesForTest)
+        {
+            onFailure?.Invoke("blocked for test players");
+            return;
+        }
+
         if (!IsLoggedIn)
         {
             Debug.LogWarning("SubtractCurrency called before login finished.");
@@ -250,7 +332,7 @@ public class PlayFabManager : MonoBehaviour
 
     public void UpdateAchievementData(string achievementId, string value, Action<bool> onComplete = null)
     {
-        if (!IsLoggedIn)
+        if (!IsLoggedIn || BlockWritesForTest)
         {
             Debug.LogWarning("UpdateAchievementData called before login finished.");
             onComplete?.Invoke(false);
@@ -326,10 +408,31 @@ public class PlayFabManager : MonoBehaviour
         });
     }
 
+    /// <summary>
+    /// In quotes, because this PlayFab title only takes JSON values. The bare word was refused, so
+    /// no bought cosmetic ever reached the account.
+    /// </summary>
+    public const string CosmeticUnlockedValue = "\"Unlocked\"";
+
+    /// <summary>Sends cosmetics owned on this PC that the account does not know about, 10 per request.</summary>
+    public void UploadCosmetics(List<string> ids)
+    {
+        if (!IsLoggedIn || BlockWritesForTest || ids.Count == 0) return;
+
+        List<string> now = ids.GetRange(0, Math.Min(10, ids.Count));
+        var data = new Dictionary<string, string>();
+        foreach (string id in now) data["Cosmetic_" + id] = CosmeticUnlockedValue;
+        PlayFabClientAPI.UpdateUserData(new UpdateUserDataRequest { Data = data }, _ =>
+        {
+            Debug.Log($"[PlayFab] {now.Count} cosmetics owned on this PC added to the account.");
+            UploadCosmetics(ids.GetRange(now.Count, ids.Count - now.Count));
+        }, error => Debug.LogWarning("[PlayFab] Could not add cosmetics to the account: " + error.GenerateErrorReport()));
+    }
+
     // Option 2: Using PlayFab Player Data (Title) to store cosmetics
     public void UpdateCosmeticData(string cosmeticId, Action<bool> onComplete = null)
     {
-        if (!IsLoggedIn)
+        if (!IsLoggedIn || BlockWritesForTest)
         {
             Debug.LogWarning("UpdateCosmeticData called before login finished.");
             onComplete?.Invoke(false);
@@ -340,7 +443,7 @@ public class PlayFabManager : MonoBehaviour
         {
             Data = new Dictionary<string, string>
             {
-                { "Cosmetic_" + cosmeticId, "Unlocked" }
+                { "Cosmetic_" + cosmeticId, CosmeticUnlockedValue }
             }
         };
 

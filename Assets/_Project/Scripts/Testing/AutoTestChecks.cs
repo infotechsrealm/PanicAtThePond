@@ -40,9 +40,11 @@ namespace PanicAtThePond.Testing
         /// <summary>Same network-clock moment on every side.</summary>
         private static IEnumerator WaitForSharedMoment(double every)
         {
-            double at = (System.Math.Floor(PhotonNetwork.Time / every) + 1) * every;
-            if (at - PhotonNetwork.Time < 1.0) at += every;
-            while (PhotonNetwork.Time < at) yield return null;
+            // On LAN there is no Photon clock; both test players run on one PC, so its clock will do.
+            double Now() => PhotonNetwork.InRoom ? PhotonNetwork.Time : System.DateTime.UtcNow.TimeOfDay.TotalSeconds;
+            double at = (System.Math.Floor(Now() / every) + 1) * every;
+            if (at - Now() < 1.0) at += every;
+            while (Now() < at) yield return null;
         }
 
         private static void PutMouthOn(FishController fish, Vector2 target)
@@ -91,7 +93,7 @@ namespace PanicAtThePond.Testing
             int fishermen = FindObjectsByType<FishermanController>(FindObjectsSortMode.None).Length;
             int fish = FindObjectsByType<FishController>(FindObjectsSortMode.None).Length;
             Log("MATCH", $"race: iAmFisherman={GameManager.Instance.isFisherMan} fishermen={fishermen} fish={fish} "
-                + $"players={PhotonNetwork.CurrentRoom.PlayerCount}");
+                + $"players={PlayerCountNow}");
             if (fishermen != 1) Fail($"{fishermen} fishermen after both ate the golden fish");
             if (GameManager.Instance.isFisherMan == (GameManager.Instance.myFish != null && GameManager.Instance.myFish.gameObject.activeInHierarchy))
                 Log("INFO", $"own fish still present: {GameManager.Instance.myFish != null}");
@@ -192,7 +194,7 @@ namespace PanicAtThePond.Testing
 
             FishController me = gm.myFish;
             int Eaten() => GS.Instance.wormsEatenThisRound.Values.Sum();
-            Transform FreeWorm() => GameObject.FindGameObjectsWithTag("Worm").Where(w => w.GetComponentInParent<Hook>() == null && w.GetComponentInParent<PhotonView>() != null)
+            Transform FreeWorm() => GameObject.FindGameObjectsWithTag("Worm").Where(w => w.GetComponentInParent<Hook>() == null && (lan || w.GetComponentInParent<PhotonView>() != null))
                 .Select(w => w.transform).FirstOrDefault();
             JunkManager junk = null;
             yield return Step("trash in the pond", () => (junk = FindAnyObjectByType<JunkManager>()) != null);
@@ -265,11 +267,11 @@ namespace PanicAtThePond.Testing
         /// </summary>
         private IEnumerator ResetCheck()
         {
+            if (PlayFabManager.UseEditorAccountForTest) { yield return RealResetCheck(); yield break; }
             PlayerProgressReset.SkipPlayFabForTest = true;
             string[] keys = { "Achievement_GULPER", "Achievement_SOLO_ARTIST", LocalPlayManager.TroutUnlockedPrefKey };
             if (role != "host")
             {
-                if (SteamManager.Initialized) { Fail("Steam is running: not touching real achievements"); yield break; }
                 foreach (string k in keys) PlayerPrefs.SetInt(k, 1);
                 PlayerPrefs.SetInt("SomeSoundSetting", 7);
                 GS.Instance.wormCoins = 55;
@@ -292,6 +294,7 @@ namespace PanicAtThePond.Testing
             PlayerProgressReset.OpenSelector(FindAnyObjectByType<PanicAtThePond.UI.HostLobby>().transform);
             yield return new WaitForSeconds(0.5f);
             yield return Shot("reset-selector");
+            if (ReadFlag("-testrealreset")) yield return new WaitForSeconds(24f); // the other side saves its account first
             PlayerProgressReset.Request(PhotonNetwork.PlayerListOthers[0]);
             if (ReadFlag("-testforgereset"))
             {

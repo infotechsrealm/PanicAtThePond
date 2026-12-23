@@ -77,6 +77,21 @@ public static class CosmeticUnlocks
         OnUnlocksChanged?.Invoke();
     }
 
+    /// <summary>Hats bought here that the account does not hold: bought offline, or refused by PlayFab
+    /// back when the value was not valid for it.</summary>
+    private static void UploadMissing(Dictionary<string, string> onAccount)
+    {
+        ShopConfig config = ShopConfig.Load();
+        if (config == null) return;
+        List<string> missing = new List<string>();
+        foreach (ShopConfig.HatEntry hat in config.hats)
+        {
+            if (hat == null || string.IsNullOrEmpty(hat.id) || onAccount.ContainsKey(PlayFabKeyPrefix + hat.id)) continue;
+            if (PlayerPrefs.GetInt(LocalPrefPrefix + hat.id, 0) == 1) missing.Add(hat.id);
+        }
+        PlayFabManager.Instance.UploadCosmetics(missing);
+    }
+
     /// <summary>
     /// Pulls unlocks stored on PlayFab into the local cache (once per session) so purchases made
     /// on another install of the same account are honoured. Safe to call repeatedly.
@@ -96,7 +111,7 @@ public static class CosmeticUnlocks
                 foreach (KeyValuePair<string, string> pair in data)
                 {
                     if (pair.Key.StartsWith(PlayFabKeyPrefix, StringComparison.Ordinal) &&
-                        pair.Value == "Unlocked")
+                        pair.Value != null && pair.Value.Trim('"') == "Unlocked")
                     {
                         string hatId = pair.Key.Substring(PlayFabKeyPrefix.Length);
                         PlayerPrefs.SetInt(LocalPrefPrefix + hatId, 1);
@@ -104,6 +119,7 @@ public static class CosmeticUnlocks
                 }
                 PlayerPrefs.Save();
                 playFabSynced = true;
+                UploadMissing(data);
             }
             onDone?.Invoke();
         });

@@ -151,7 +151,7 @@ public class GameManager : MonoBehaviourPunCallbacks
         Debug.Log($"  Total unlocked: {unlockedCount}/7");
         Debug.Log($"  Steam connected: {(SteamManager.Initialized ? "YES" : "NO")}");
 
-        if (SteamManager.Initialized)
+        if (GS.MayWriteSteamProgress)
         {
             Debug.Log("\n--- Syncing to Steam Data Admin ---");
             foreach (string ach in allAchievements)
@@ -1260,6 +1260,10 @@ public class GameManager : MonoBehaviourPunCallbacks
             }
             else
             {
+                // Not allFishes.Count: Mirror can spawn a fish twice while the scene loads, and the
+                // destroyed one stayed in the list. A joined player then counted one player too many,
+                // got too many worms and, as the fisherman, could never catch "everyone".
+                allFishes.RemoveAll(fish => fish == null);
                 GS.Instance.totlePlayers = totalPlayers = allFishes.Count;
                 Debug.Log("totlePlayer = " + GS.Instance.totlePlayers);
             }

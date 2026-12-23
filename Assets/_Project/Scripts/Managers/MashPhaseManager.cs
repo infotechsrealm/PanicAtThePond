@@ -274,8 +274,14 @@ public class MashPhaseManager : MonoBehaviourPunCallbacks
     }
 
 
+    /// <summary>LAN: the battle was decided, on every player.</summary>
     public void DisableMashPhase()
     {
+        // The side that did not send the result was only hidden: it could keep mashing and win a
+        // battle that was over. Worms and junk also stayed stopped for the rest of the round.
+        active = false;
+        WormSpawner.Instance.canSpawn = true;
+        JunkSpawner.Instance.canSpawn = true;
         if (mashPanel != null) mashPanel.SetActive(false);
         FindCatchadFish_Mirror();
     }

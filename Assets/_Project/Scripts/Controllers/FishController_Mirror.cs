@@ -404,6 +404,7 @@ public class FishController_Mirror : NetworkBehaviour
             junk.GetComponent<PolygonCollider2D>().enabled = false;
             junk.transform.SetParent(fishController.junkHolder);
             junk.transform.localPosition = Vector3.zero;
+            if (!isOwned) fishController.carriedJunk = junk; // this fish's own player set it on touching it
         }
     }
 
@@ -438,6 +439,7 @@ public class FishController_Mirror : NetworkBehaviour
             GameObject junk = identity.gameObject;
 
             junk.GetComponent<JunkManager>().LeaveByFish();
+            if (!isOwned) fishController.carriedJunk = null;
 
         }
     }

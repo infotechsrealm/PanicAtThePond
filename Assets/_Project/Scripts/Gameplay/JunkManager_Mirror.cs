@@ -25,6 +25,14 @@ public class JunkManager_Mirror : NetworkBehaviour
         Debug.Log("connectionToClient: " + connectionToClient);
     }
 
+    /// <summary>The junk reached the sand: every player rests it there, with its bubbles. Only the
+    /// host used to, so nobody else saw the bubbles or the bobbing.</summary>
+    [ClientRpc]
+    public void RpcSettleAt(Vector2 rest)
+    {
+        junkManager.SettleAt(rest);
+    }
+
     public void RequestFreezeObject()
     {
         if (GS.Instance.IsMirrorMasterClient)

@@ -293,6 +293,14 @@ public class CustomNetworkManager : NetworkManager
         NetworkServer.SendToAll(CreateScoreSystemConfigMessage(settings));
     }
 
+    private bool quitting; // this game is closing: players dropping now end no round
+
+    public override void OnApplicationQuit()
+    {
+        quitting = true;
+        base.OnApplicationQuit();
+    }
+
     // 🔹 जब कोई disconnect करे
     public override void OnServerDisconnect(NetworkConnectionToClient conn)
     {
@@ -306,10 +314,21 @@ public class CustomNetworkManager : NetworkManager
         }
 
 
-        if (FishController.Instance != null)
+        FishController leaverFish = conn.identity != null ? conn.identity.GetComponent<FishController>() : null;
+        if (!quitting && FishController.Instance != null && leaverFish == null)
+        {
+            // The fisherman left: his player object is the boat, not a fish. The fish win.
+            GameManager gm = GameManager.Instance;
+            if (conn.identity != null && conn.identity.GetComponent<FishermanController>() != null && gm != null && !gm.RoundOver)
+            {
+                Debug.Log("[LAN] The fisherman left - the fish win the round.");
+                gm.CallShowGameOverRPC("The fisherman left!\nFishes Win!");
+            }
+        }
+        else if (!quitting && FishController.Instance != null)
         {
             FishController myFish = FishController.Instance;
-            FishController oppFish = conn.identity.GetComponent<FishController>();
+            FishController oppFish = leaverFish;
 
             if (myFish.isFisherMan)
             {
@@ -330,7 +349,7 @@ public class CustomNetworkManager : NetworkManager
             }
         }
 
-        if (FishController.Instance != null)
+        if (!quitting && FishController.Instance != null && leaverFish != null)
         {
             FishController myFish = FishController.Instance;
             if (myFish != null)

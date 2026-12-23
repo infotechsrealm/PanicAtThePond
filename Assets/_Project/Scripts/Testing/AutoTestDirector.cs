@@ -86,6 +86,9 @@ namespace PanicAtThePond.Testing
                 return; // not a test run
             }
 
+            GS.BlockSteamProgress = true; // never put a test player's achievements on a real Steam account
+            PlayFabManager.UseEditorAccountForTest = ReadFlag("-testeditoraccount");
+            PlayFabManager.BlockWritesForTest = !PlayFabManager.UseEditorAccountForTest;
             var go = new GameObject("~AutoTestDirector");
             DontDestroyOnLoad(go);
             go.AddComponent<AutoTestDirector>();
@@ -102,6 +105,8 @@ namespace PanicAtThePond.Testing
             var go = new GameObject("~AutoTestDirector");
             DontDestroyOnLoad(go);
             var d = go.AddComponent<AutoTestDirector>();
+            GS.BlockSteamProgress = true;
+            PlayFabManager.BlockWritesForTest = true;
             d.configured = true;
             d.role = (role ?? "client").Trim().ToLowerInvariant();
             d.roomName = room;
@@ -167,6 +172,7 @@ namespace PanicAtThePond.Testing
             expectDisband = ReadFlag("-testexpectdisband");
             check = (ReadArg("-testcheck") ?? string.Empty).Trim().ToLowerInvariant();
             inviteFrom = ReadArg("-testinvite");
+            lan = ReadFlag("-testlan");
             if (ReadFlag("-testsamename")) nickName = "Plumick";
         }
 
@@ -268,9 +274,14 @@ namespace PanicAtThePond.Testing
 
             SetNickName();
             VerifySelectionSurvived();
-            ForcePhotonMode(menu);
+            if (lan) ForceLanMode(menu);
+            else ForcePhotonMode(menu);
 
-            if (role == "host")
+            if (lan)
+            {
+                yield return role == "host" ? LanHostFlow(rooms, menu) : LanClientFlow(menu);
+            }
+            else if (role == "host")
             {
                 yield return HostFlow(rooms, menu);
             }
@@ -315,6 +326,12 @@ namespace PanicAtThePond.Testing
 
             ReportRoomMembers();
 
+            if (check == "steam")
+            {
+                yield return SteamCheck();
+                yield break;
+            }
+
             if (check == "reset")
             {
                 yield return ResetCheck();
@@ -355,7 +372,15 @@ namespace PanicAtThePond.Testing
                 yield return new WaitForSeconds(joinLate);
             }
 
-            if (!string.IsNullOrEmpty(inviteFrom))
+            if (ReadFlag("+join_room"))
+            {
+                // Started by Steam for an accepted invite: the game must get there with no click at all.
+                Log("STEP", "started with +join_room on the command line; touching nothing");
+                yield return Step("in the friend's room", () => PhotonNetwork.InRoom && PhotonNetwork.CurrentRoom.Name == roomName);
+                yield return new WaitForSeconds(2f);
+                yield return Shot("invited-cold");
+            }
+            else if (!string.IsNullOrEmpty(inviteFrom))
             {
                 // -testinvitefrom REGION: the player already sits in another region's menu.
                 string startIn = ReadArg("-testinvitefrom");
@@ -379,6 +404,12 @@ namespace PanicAtThePond.Testing
             else
             {
                 yield return JoinRoomFromMenu(rooms, menu, true);
+            }
+
+            if (check == "steam")
+            {
+                yield return SteamCheck();
+                yield break;
             }
 
             if (check == "reset")
@@ -512,6 +543,7 @@ namespace PanicAtThePond.Testing
             }
 
             ReportMatch("start");
+            if (lan) yield return LanSightCheck();
 
             yield return GoldenRoundChecks();
 
@@ -620,7 +652,7 @@ namespace PanicAtThePond.Testing
         /// </summary>
         private void ApplyHostMatchSetup(CreateJoinManager menu)
         {
-            if (gameMode >= 0)
+            if (gameMode >= 0 && !lan) // LanHostFlow sets it on LAN
             {
                 GS.Instance.currentGameMode = gameMode;
                 menu.CallGameMode_Photon_RPC();

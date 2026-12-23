@@ -503,111 +503,71 @@ public class LANDiscoveryMenu : MonoBehaviour
         StartCoroutine(isRoomisExist());
     }
 
-    [SerializeField] private bool isRoomExist = false;
+    /// <summary>Seconds to wait for the chosen room to answer.</summary>
+    private const float RoomAnswerSeconds = 2.5f;
 
+    /// <summary>
+    /// Join: asks the chosen room whether it is still there and has space, then joins it.
+    /// </summary>
+    /// <remarks>
+    /// This used to scan every port again while the room list was still scanning with the same
+    /// NetworkDiscovery. Each scan removed the other's listener and closed its socket, so whether
+    /// Join worked was luck, mostly bad luck for any room but the first on the network. It also
+    /// compared only the port, and rooms on two PCs use the same port: it could join the other one.
+    /// </remarks>
     public IEnumerator isRoomisExist()
     {
-        Debug.Log(" ---------------  isRoomisExist called ");
-        isRoomExist = false;
-
-        listenPort = DiscoveredServerInfo.baseBroadcastPort;
-        networkDiscovery.serverBroadcastListenPort = listenPort;
+        DiscoveredServer wanted = new DiscoveredServer
+        {
+            roomName = DiscoveredServerInfo.roomName,
+            port = DiscoveredServerInfo.port,
+        };
         noRoomExistError.text = "";
+        StopRoomFindCoroutine();
 
-        int currentPort = 47777; // 47777 से शुरू
-        int silenceCounter = 0;              // लगातार खाली ports की गिनती
-        int silenceLimit = 15;               // अगर 15 लगातार ports पर कुछ नहीं मिला तो scan रोक दो
-
-        discoveredServers.Clear();
-
-
-        while (silenceCounter < silenceLimit && !isRoomExist)
+        ServerResponse answer = default;
+        bool answered = false;
+        networkDiscovery.OnServerFound.RemoveAllListeners();
+        networkDiscovery.OnServerFound.AddListener(response =>
         {
-            Debug.Log(" ---------------  scanning port  " + currentPort);
-            bool foundOnThisPort = false;
+            if (answered || response.uri == null) return;
+            if (response.uri.Port != wanted.port || response.roomName != wanted.roomName) return;
+            answer = response;
+            answered = true;
+        });
 
-            networkDiscovery.OnServerFound.RemoveAllListeners();
-
-            networkDiscovery.OnServerFound.AddListener((response) =>
-            {
-                if (response.uri != null)
-                {
-                    int port = response.uri.Port;
-                    int connectedPlayers = response.connectedPlayers;
-
-                    foundOnThisPort = true;
-
-                    if (port == DiscoveredServerInfo.port)
-                    {
-                        if (connectedPlayers < DiscoveredServerInfo.maxPlayers)
-                        {
-                            if (DiscoveredServerInfo.baseBroadcastPort != 0 && DiscoveredServerInfo.port != 0)
-                            {
-                                string password = DiscoveredServerInfo.roomPassword ?? "";
-                                Debug.Log("DiscoveredServerInfo.roomPassword = " + DiscoveredServerInfo.roomPassword);
-                                isRoomExist = true;
-                                StopRoomFindCoroutine();
-
-                                if (string.IsNullOrEmpty(password))
-                                {
-                                    JoinRoom();
-                                }
-                                else
-                                {
-                                    GameObject popup = Instantiate(GS.Instance.passwordPopupPrefab, createJoinManager.transform);
-                                    popup.GetComponent<PasswordPopup>().correctPassword = DiscoveredServerInfo.roomPassword;
-                                }
-                            }
-                            else
-                            {
-                                Debug.Log("⚠️ ⚠️ port or broadcast port is zero");
-                            }
-                        }
-                        else
-                        {
-                            Debug.Log("⚠️ ⚠️ room is full  --------------------");
-                        }
-                    }
-                    else
-                    {
-                        Debug.Log("⚠️ ⚠️ port is not matched");
-                    }
-                }
-                else
-                {
-                    Debug.Log("⚠️ ⚠️ response.uri is null");
-                }
-            });
-
-            if (!isRoomExist)
-            {
-                networkDiscovery.serverBroadcastListenPort = currentPort;
-                networkDiscovery.StartDiscovery();
-
-
-                yield return new WaitForSeconds(0.1f);
-
-                networkDiscovery.StopDiscovery();
-
-                if (foundOnThisPort)
-                    silenceCounter = 0;
-                else
-                    silenceCounter++;
-
-                currentPort++;
-            }
-            else
-            {
-                Debug.Log("room is  exist adfffff vgbhsjmk,lukyrbetvwRFTGEYHJKLUFREW --------------------");
-            }
-
+        networkDiscovery.serverBroadcastListenPort = DiscoveredServerInfo.baseBroadcastPort;
+        float until = Time.unscaledTime + RoomAnswerSeconds;
+        while (!answered && Time.unscaledTime < until)
+        {
+            // One question can get lost on a busy network: ask again every half second.
+            networkDiscovery.StartDiscovery();
+            float next = Time.unscaledTime + 0.5f;
+            while (!answered && Time.unscaledTime < next) yield return null;
         }
-        if(!isRoomExist)
+        networkDiscovery.StopDiscovery();
+        networkDiscovery.OnServerFound.RemoveAllListeners();
+
+        if (!answered || answer.connectedPlayers >= answer.maxPlayers)
         {
-            noRoomExistError.text = "room joining is faild , Please try again.";
+            GS.Instance.DestroyPreloder();
+            noRoomExistError.text = answered ? "This room is full." : "Could not reach this room. Please try again.";
+            Debug.Log($"[LAN] Not joining '{wanted.roomName}': {noRoomExistError.text}");
+            CallDiscoverAllLANHosts_Unlimited(); // the room list goes on
+            yield break;
+        }
+
+        Debug.Log($"[LAN] Room '{wanted.roomName}' answered from {answer.EndPoint.Address}:{wanted.port}.");
+        if (string.IsNullOrEmpty(DiscoveredServerInfo.roomPassword))
+        {
+            JoinRoom();
+        }
+        else
+        {
+            GameObject popup = Instantiate(GS.Instance.passwordPopupPrefab, createJoinManager.transform);
+            popup.GetComponent<PasswordPopup>().correctPassword = DiscoveredServerInfo.roomPassword;
         }
     }
-    
 
     public void JoinRoom()
     {
@@ -648,6 +608,10 @@ public class LANDiscoveryMenu : MonoBehaviour
         {
             Debug.Log("⚠️ Already connected to a host, ignoring discovered server.");
             return; // Already joined
+        }
+        if (info.uri == null || info.uri.Port != DiscoveredServerInfo.port || info.roomName != DiscoveredServerInfo.roomName)
+        {
+            return; // another PC's room on the same port
         }
 
         createJoinManager.clientLobby.gameObject.SetActive(true);

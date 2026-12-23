@@ -487,12 +487,18 @@ public class GS : MonoBehaviour
         dropdownHandler.waterDropdown.RefreshShownValue();   // UI ko update karega
     }
 
+    /// <summary>Set by the test harness: test players must not write to the Steam account of this PC.</summary>
+    public static bool BlockSteamProgress;
+
+    /// <summary>Steam is running and achievements may be written to it.</summary>
+    public static bool MayWriteSteamProgress => SteamManager.Initialized && !BlockSteamProgress;
+
     public void SyncUnlockedAchievementsToSteamDataAdmin(string reason = "manual")
     {
         Debug.Log($"[GS][SteamAchievementSync] Start. Reason: {reason}");
         Debug.Log($"[GS][SteamAchievementSync] SteamManager.Initialized = {SteamManager.Initialized}");
 
-        if (!SteamManager.Initialized)
+        if (!MayWriteSteamProgress)
         {
             Debug.LogWarning("[GS][SteamAchievementSync] Steam is not initialized. Local unlocked achievements remain saved in PlayerPrefs only.");
             LogLocalAchievementState();
@@ -565,7 +571,7 @@ public class GS : MonoBehaviour
 
         Debug.Log($"[GS][SteamAchievementSync] Local achievement marked unlocked: {achievementId}. AlreadyLocalUnlocked={alreadyLocalUnlocked}");
 
-        if (!SteamManager.Initialized)
+        if (!MayWriteSteamProgress)
         {
             Debug.LogWarning($"[GS][SteamAchievementSync] Steam is not initialized. {achievementId} saved locally and will sync next time Steam is available.");
             return;
@@ -589,7 +595,7 @@ public class GS : MonoBehaviour
 
     private void RegisterSteamAchievementCallbacks()
     {
-        if (!SteamManager.Initialized)
+        if (!MayWriteSteamProgress)
         {
             return;
         }

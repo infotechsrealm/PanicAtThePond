@@ -22,7 +22,7 @@ public class CoinManager : MonoBehaviour
             PlayFabManager.Instance.AddCurrency(1);
         }
 
-        if (SteamManager.Initialized)
+        if (GS.MayWriteSteamProgress)
         {
             // Update coin stats
             SteamUserStats.GetStat("LEVEL_01_COIN_COUNT", out CoinCount);

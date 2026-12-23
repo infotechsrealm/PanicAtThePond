@@ -65,13 +65,20 @@ public class SteamInvites : MonoBehaviourPunCallbacks
     }
 
     /// <summary>The Invite Friends button: Steam's own friend picker, sending this room's invite.
-    /// Returns what to tell the player when it cannot open, else null.</summary>
+    /// Returns what to tell the player when it is not the overlay's picker, else null.</summary>
     public static string OpenInviteDialog()
     {
         string connect = ConnectString;
         if (connect.Length == 0) return "Invites work in online lobbies.";
         if (!SteamManager.Initialized) return "Start the game through Steam to invite friends.";
-        if (!SteamUtils.IsOverlayEnabled()) return "Turn on the Steam overlay to invite friends.";
+        if (!SteamUtils.IsOverlayEnabled())
+        {
+            // No overlay when the game was started from its exe, or when it is switched off in Steam.
+            // Steam's own friends list can invite too, because this lobby's connect value is published.
+            Debug.Log("[SteamInvites] No overlay - opening the Steam friends list instead: " + connect);
+            Application.OpenURL("steam://open/friends");
+            return "In your Steam friends list, right-click a friend and choose Invite to Game.";
+        }
         Debug.Log("[SteamInvites] Opening the invite dialog: " + connect);
         SteamFriends.ActivateGameOverlayInviteDialogConnectString(connect);
         return null;

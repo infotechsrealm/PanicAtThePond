@@ -175,6 +175,25 @@ public class ScoreManager : MonoBehaviourPunCallbacks
         return leaderScore > 0 ? Mathf.Clamp01(score / (float)leaderScore) * leaderFraction : 0f;
     }
 
+    /// <summary>
+    /// How long after the round's end the chests still take new scores. Every player adds their own
+    /// win bonus and tells the others, so it reaches them after this screen has opened: the chests
+    /// used to rise to the scores without it. They have barely moved by then, so nothing jumps.
+    /// </summary>
+    private const float ScoresArriveSeconds = 2f;
+
+    private void TakeLatestScores()
+    {
+        if (GS.Instance == null) return;
+        int leaderScore = 0;
+        foreach (Slot s in slots)
+        {
+            if (GS.Instance.playerScores.TryGetValue(s.name, out int score)) s.toScore = score;
+            leaderScore = Mathf.Max(leaderScore, s.toScore);
+        }
+        foreach (Slot s in slots) s.rise = TargetFraction(s.toScore, leaderScore) * maxHeight;
+    }
+
     private IEnumerator AnimateChests(Dictionary<string, int> scores)
     {
         int leaderScore = 0;
@@ -201,6 +220,7 @@ public class ScoreManager : MonoBehaviourPunCallbacks
             float tRaw = Mathf.Clamp01(elapsed / animationDuration);
             float tSmooth = tRaw * tRaw * tRaw * (tRaw * (tRaw * 6f - 15f) + 10f);
             float tEased = riseCurve != null ? riseCurve.Evaluate(tSmooth) : tSmooth;
+            if (elapsed < ScoresArriveSeconds) TakeLatestScores();
             foreach (Slot s in slots)
             {
                 SetChest(s, Mathf.Lerp(s.fromRise, s.rise, tEased),

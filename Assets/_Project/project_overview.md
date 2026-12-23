@@ -2223,4 +2223,24 @@ yes/no/forged, invites same region and cross region (6 of 6), reel boost, play a
 debug pages, wardrobe labels, blacklist (0 of 300,000), shop per player (199 of 200 pairs differ). Release smoke: 0
 exceptions. EditMode 60/73 and PlayMode 0/3: the failures are the stale v1-art audits (see 28.6; the PlayMode ones
 were not compared with an older commit).
-NOT TESTED: the real Steam overlay invite (Steam not running here), the PlayFab half of the progress reset, LAN.
+Steam, the PlayFab reset and LAN were tested afterwards: see 35.
+
+## 35. LAN, Steam and PlayFab round (2026-12-23)
+
+- **LAN joining:** `LANDiscoveryMenu.isRoomisExist` asks only the chosen room (port **and** name). It used to rescan all
+  ports while the room list was scanning with the same `NetworkDiscovery`, so joins failed at random with 2+ rooms.
+- **LAN match:** a joined player's count no longer includes a null fish (wrong worm count, round could not end); a lost
+  battle ends on both sides; the fish win when the fisherman leaves; trash rests with bubbles on every side
+  (`JunkManager_Mirror.RpcSettleAt`); everyone knows who carries trash; a worm already touched is eaten after a drop.
+- **Score chests** take scores that arrive in the first 2 s (`ScoreManager.TakeLatestScores`): each player sends their own
+  win bonus, which on LAN came after the screen had opened.
+- **PlayFab:** login retries (5 s, doubling to 60 s); coins earned while logged out wait in PlayerPrefs `PendingWormCoins`.
+  This title accepts **only JSON values** in user data, so cosmetics are saved as `"Unlocked"` with quotes; the bare word
+  was refused, so no purchase ever reached an account. Owned hats missing on the account are uploaded at shop sync.
+- **Invite Friends without the overlay** (game not started from Steam) opens the Steam friends list and says what to do.
+- **Harness:** `-testlan`, `-testcheck steam`, `-testcheck reset -testeditoraccount` (real reset on the Editor's PlayFab
+  player, backed up and put back). Test players never write to Steam (`GS.BlockSteamProgress`) or to this PC's PlayFab
+  account (`PlayFabManager.BlockWritesForTest`).
+
+NOT TESTED: accepting an invite between two Steam accounts, the overlay's own picker (needs the game started from Steam),
+clearing real Steam achievements, LAN between two PCs, a LAN tiebreaker.

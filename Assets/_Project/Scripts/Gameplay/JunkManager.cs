@@ -79,8 +79,7 @@ public class JunkManager : MonoBehaviourPunCallbacks
                 Vector2 rest = new Vector2(transform.position.x, restY);
                 if (GS.Instance.isLan)
                 {
-                    junkManager_Mirror.RequestFreezeObject();
-                    SettleAt(rest);
+                    junkManager_Mirror.RpcSettleAt(rest);
                 }
                 else
                 {
@@ -124,7 +123,7 @@ public class JunkManager : MonoBehaviourPunCallbacks
         SettleAt(rest);
     }
 
-    private void SettleAt(Vector2 rest)
+    internal void SettleAt(Vector2 rest)
     {
         settled = true;
         restPosition = rest;

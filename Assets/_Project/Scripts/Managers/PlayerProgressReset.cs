@@ -240,7 +240,7 @@ public class PlayerProgressReset : MonoBehaviour, IOnEventCallback
     {
         // Steam first: the achievement screens copy whatever Steam still has back into the save.
         bool steam = false;
-        if (SteamManager.Initialized)
+        if (GS.MayWriteSteamProgress)
         {
             steam = true;
             foreach (string id in PlayFabManager.AllAchievements) steam &= SteamUserStats.ClearAchievement(id);
@@ -249,6 +249,7 @@ public class PlayerProgressReset : MonoBehaviour, IOnEventCallback
 
         foreach (string id in PlayFabManager.AllAchievements) PlayerPrefs.DeleteKey("Achievement_" + id);
         PlayerPrefs.DeleteKey(LocalPlayManager.TroutUnlockedPrefKey);
+        PlayerPrefs.DeleteKey(PlayFabManager.PendingCoinsPrefKey);
         CosmeticRuntimeApplier.ForgetSelections();
         LocalPlayManager.ForgetSelectedFish();
         CosmeticUnlocks.ForgetAll();
